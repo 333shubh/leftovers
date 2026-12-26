@@ -10,8 +10,8 @@ const mk = (w, h) => Object.assign(document.createElement('canvas'), { width: Ma
 
 // ---------- trees: a trunk and four puffy tiers, each on its own hinge ----------
 const PARTS = [[-136, 5], [-264, -108], [-348, -206], [-424, -298], [-492, -384]];
-function treePart(I, cx, k, m, n) {
-  I.piece('tree' + cx + n); const X = u => cx + u * m * k, Y = v => GROUND + v * k;
+function treePart(I, cx, k, m, n, part) {
+  I.piece('tree' + cx + n, part); const X = u => cx + u * m * k, Y = v => GROUND + v * k;
   if (!n) { for (const u of [-8, 8]) I.line(X(u), Y(-130), X(u * 1.15), Y(0), { w: 2 }); I.line(X(1), Y(-96), X(2), Y(-14), { w: 1.4 }); return; }
   const tier = (top, h, w, cut) => I.puffs([X(-w * .34), Y(top), .16 * m, X(-w), Y(top + h * .66), -.42 * m, X(-w * .62), Y(top + h * .98), -.34 * m, X(-w * cut), Y(top + h * 1.02), -.3 * m, X(w * .3), Y(top + h * 1.04), -.36 * m, X(w * .66), Y(top + h * .96), -.42 * m, X(w), Y(top + h * .6), .16 * m, X(w * .34), Y(top), 0].map((v, i) => i % 3 === 2 ? -Math.abs(v) * (m > 0 ? 1 : -1) : v), { w: 2.2 });
   const nick = (x, y, s = 1) => { I.curve([X(x), Y(y - 5 * s), X(x + 5 * s), Y(y + 4 * s), X(x + 15 * s), Y(y + 6 * s), X(x + 22 * s), Y(y - 1 * s)], { w: 1.8 }); I.curve([X(x + 22 * s), Y(y - 1 * s), X(x + 28 * s), Y(y + 6 * s), X(x + 37 * s), Y(y + 5 * s)], { w: 1.8 }); };
@@ -58,7 +58,7 @@ const ORDER = ['dog', 'sled', 'fox', 'tree', 'jog', 'gifts'];
 
 export class Outdoors {
   constructor(scale, calm) { this.scale = scale; this.calm = calm; this.sprites = {}; this.jolt = [0, 0]; this.fall = []; this.puffs = []; this.walk = null; this.n = 0; this.wait = 1.2; this.t = 0; this.b = { at: 0, to: 0, u: 1, next: 5 }; }
-  sprite(era, i, n, v) { return this.sprites[[era, i, n, v]] ??= (() => { const { cx, k, m } = TREES[i], [a, b] = PARTS[n], s = this.scale, x = cx - 132, y = GROUND + a * k - 4, c = mk(264 * s, ((b - a) * k + 8) * s), g = c.getContext('2d'); g.setTransform(s, 0, 0, s, -x * s, -y * s); treePart(new Ink(g, { paper: paperOf(era), boil: v }), cx, k, m, n); return Object.assign(c, { ox: x, oy: y }); })(); }
+  sprite(era, i, n, v) { return this.sprites[[era, i, n, v, Ink.dye['tree' + i]]] ??= (() => { const { cx, k, m } = TREES[i], [a, b] = PARTS[n], s = this.scale, x = cx - 132, y = GROUND + a * k - 4, c = mk(264 * s, ((b - a) * k + 8) * s), g = c.getContext('2d'); g.setTransform(s, 0, 0, s, -x * s, -y * s); treePart(new Ink(g, { paper: paperOf(era), boil: v }), cx, k, m, n, 'tree' + i); return Object.assign(c, { ox: x, oy: y }); })(); }
   shake(i) { this.jolt[i] = 1; this._drop(i, 16); }
   _drop(i, n) { const { cx, k } = TREES[i]; while (n-- && this.fall.length < 70) { const h = Math.random(), w = (112 - 66 * h) * k; this.fall.push({ x: cx + (Math.random() * 2 - 1) * w, y: GROUND - (130 + h * 300) * k, vx: (Math.random() - .5) * 40, vy: Math.random() * 30, r: 2.5 + Math.random() * 5 }); } }
   scare() { if (this.b.u >= 1) this.b.next = 0; }
