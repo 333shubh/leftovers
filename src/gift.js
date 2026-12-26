@@ -33,7 +33,7 @@ export const bytesOf = u => un64(u.split(',')[1]);
 const soundType = b => b[0] === 0x4f && b[1] === 0x67 ? 'ogg' : b[4] === 0x66 && b[5] === 0x74 ? 'mp4' : 'webm';
 // Words first, then three photos and a voice, then the same again for whoever was here before.
 export async function pack(g, under) {
-  const bare = ({ photos, voice, ...rest }) => rest, media = g => [...g.photos, g.voice], head = await pipe(new TextEncoder().encode(JSON.stringify({ ...bare(g), under: under ? bare(under) : undefined })), new CompressionStream('deflate-raw')), out = [];
+  const bare = ({ photos, voice, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([k, v]) => k === 'who' || (Array.isArray(v) ? v.some(Boolean) : v))), media = g => [...g.photos, g.voice], head = await pipe(new TextEncoder().encode(JSON.stringify({ ...bare(g), under: under ? bare(under) : undefined })), new CompressionStream('deflate-raw')), out = [];
   for (const p of [head, ...[g, ...(under ? [under] : [])].flatMap(media).map(p => p ? bytesOf(p) : new Uint8Array())]) { out.push(p.length >> 8, p.length & 255); for (const c of p) out.push(c); } return b64(Uint8Array.from(out)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 export async function unpack(code) {
