@@ -80,7 +80,7 @@ $('send').onclick = () => gift.own ? openSend() : reply();
 // Just words, next to the thing they're about. Two at most in a room.
 const slots = [0, 1].map(i => { const tag = $('tags').appendChild(Object.assign(document.createElement('button'), { className: 'word', hidden: true })), thing = $('tags').appendChild(Object.assign(document.createElement('button'), { className: 'spot', hidden: true, tabIndex: -1 })), o = { tag, thing, key: null }; thing.ariaHidden = 'true'; tag.onclick = () => gift.own ? write(o.key) : read(o.key); thing.onclick = () => gift.own && has(gift.mine, o.key) ? write(o.key) : read(o.key); return o; });
 // Where the words sit, measured from the middle of the room and up from the floor. The second pair is for when something's there.
-const WORDS = { photos: [131, 160], hat: [-119, 142, -119, 158], note: [122, 132, 122, 56], letter: [77, 34], voice: [153, 124], keep: [-272, 188, -291, 130], mirror: [-45, 112], secret: [-192, 222, -192, 192] };
+const WORDS = { photos: [172, 160], hat: [-119, 142, -119, 158], note: [122, 132, 122, 56], letter: [77, 34], voice: [153, 124], keep: [-272, 188, -291, 130], mirror: [-45, 112], secret: [-192, 222, -192, 192] };
 function giftUi() {
   const p = S.phase, keys = p === 'room' && ITEMS[room?.k] || [], th = gift.theirs, own = gift.own, n = count(gift.own ? gift.mine : th), left = gift.left.length, send = $('send');
   send.hidden = p !== 'street' || (!own && !gift.found.size); send.textContent = !own ? 'Leave something back' : gift.replying ? (n ? 'Send it back' : 'Leave something back') : n ? 'Send the house' : 'Make it for someone';
