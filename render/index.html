@@ -1,13 +1,18 @@
 <!doctype html><meta charset="utf-8"><title>Leftovers: room renderer</title><style>body{margin:0;background:#111;color:#fff;font:16px system-ui}canvas{width:100%;display:block}</style><p id="p" style="padding:8px 16px;margin:0">Loading</p>
 <script type="module">
-import { Tracer } from './tracer.js'; import { build, project } from './sets.js';
+import { Tracer } from './tracer.js'; import { build, project } from './sets.js'; import { partsOf } from '../src/parts.js';
 const q = new URLSearchParams(location.search), log = t => { p.textContent = t; }, W = +(q.get('w') || 1200), view = q.get('view')?.split(',').map(Number) || [-390, -28, 780, 312], H = Math.round(W * view[3] / view[2]), save = q.get('save'), info = {}; let state = 'done';
 const post = (n, body) => fetch(`/bake?name=${n}`, { method: 'POST', body }), r1 = v => +v.toFixed(1);
 try {
   const t0 = performance.now(), T = new Tracer(W, H); document.body.append(T.canvas); info.gpu = T.g.getParameter(T.g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL).slice(7, 45);
   for (const name of (q.get('room') || 'living').split(',')) for (const mood of (q.get('mood') || 'now').split(',')) {
-    const a = performance.now(), s = build(name, mood.startsWith('lit'), mood.endsWith('K')), i = T.load(s.mesh); T.mood({ view, ...s.moods[mood.slice(0, 3)] }); const b = performance.now();
+    const a = performance.now(), s = build(name, mood.startsWith('lit'), mood.endsWith('K')), i = T.load(s.mesh, partsOf(name)), paint = q.get('paint'); T.mood({ view, ...s.moods[mood.slice(0, 3)], mask: paint ? 4 : 0 }); const b = performance.now();
     await T.run(+(q.get('spp') || 64), n => log(`${name} ${mood}: ${n} rays per pixel, ${((performance.now() - b) / 1000).toFixed(0)} s`)); info[`${name}-${mood}`] = `${i.n} triangles, ${T.li.length} lamps of ${s.mesh.lights.length}, setup ${((b - a) / 1000).toFixed(1)} s, render ${((performance.now() - b) / 1000).toFixed(1)} s`;
+    if (paint) { // for painting: the same light falling on plain white parts, then where each part is, one above the other
+      const w = W / 2, h = H / 2, P = partsOf(name), sheet = Object.assign(document.createElement('canvas'), { width: w, height: h * P.length }), x = sheet.getContext('2d'), plain = Object.assign(document.createElement('canvas'), { width: W, height: H }), y = plain.getContext('2d'), any = Object.assign(document.createElement('canvas'), { width: w, height: h }), z = any.getContext('2d'); y.drawImage(T.canvas, 0, 0); const all = new Uint8ClampedArray(w * h * 4);
+      for (const m of [2, 3]) { T.mood({ view, ...s.moods[mood.slice(0, 3)], mask: m }); await T.run(48); z.globalCompositeOperation = 'copy'; z.drawImage(T.canvas, 0, 0, w, h); const d = z.getImageData(0, 0, w, h).data; for (let c = 0; c < 3; c++) { const i = c + (m - 2) * 3; if (i >= P.length) break; const o = new ImageData(w, h); for (let j = 0; j < d.length; j += 4) { const v = d[j + c]; o.data[j] = o.data[j + 1] = o.data[j + 2] = v; o.data[j + 3] = 255; if (v > 2) all[j + 3] = 255; } x.putImageData(o, 0, i * h); } }
+      z.putImageData(new ImageData(all, w, h), 0, 0); y.globalCompositeOperation = 'destination-in'; y.filter = 'blur(6px) brightness(400)'; y.drawImage(any, 0, 0, W, H); y.filter = 'none'; y.globalCompositeOperation = 'destination-over'; y.fillStyle = '#000'; y.fillRect(0, 0, W, H); if (save) { if (paint !== 'maps') await post(`${name}-${mood}P.webp`, await new Promise(r => plain.toBlob(r, 'image/webp', .84))); await post(`${name}-${mood}M.webp`, await new Promise(r => sheet.toBlob(r, 'image/webp', .8))); } continue;
+    }
     if (!save) continue; await post(`${name}-${mood}.webp`, await new Promise(r => T.canvas.toBlob(r, 'image/webp', .88)));
     if (mood === 'lit') { // where you can see out, so the falling snow stays behind the curtains
       T.mood({ view, ...s.moods[mood], lens: 0, mask: 1 }); await T.run(24); const c = document.createElement('canvas'); c.width = W / 2; c.height = H / 2; c.getContext('2d').drawImage(T.canvas, 0, 0, c.width, c.height); await post(`${name}-out.webp`, await new Promise(r => c.toBlob(r, 'image/webp', .8))); }

@@ -11,6 +11,8 @@ export const hex = s => [1, 3, 5].map(i => (parseInt(s.slice(i, i + 2), 16) / 25
 export class Mesh {
   constructor() { this.tri = []; this.lights = []; this.glows = []; this.M = [p => p]; this.mat = 0; this.col = [1, 1, 1]; }
   use(mat, col) { this.mat = mat; if (col) this.col = typeof col === 'string' ? hex(col) : col; return this; }
+  // Name what's drawn inside fn, so it can be painted a different colour later.
+  as(name, fn) { const q = this.part; this.part = name; fn(); this.part = q; return this; }
   // Move, turn (degrees) and scale everything drawn inside fn.
   at([x, y, z], [rx = 0, ry = 0, rz = 0], fn, s = 1) {
     const R = [rx, ry, rz].map(a => a * Math.PI / 180), [a, b, c] = R, up = this.M[this.M.length - 1];
@@ -22,7 +24,7 @@ export class Mesh {
   emit(vs, fs, weld = true, colorOf) {
     const m = this.M[this.M.length - 1], P = vs.map(m), N = P.map(() => [0, 0, 0]), key = new Map(), id = P.map((p, i) => { if (!weld) return i; const k = p.map(v => Math.round(v * 200)).join(); if (!key.has(k)) key.set(k, i); return key.get(k); });
     const F = []; for (const [a, b, c] of fs) { const n = cross(sub(P[b], P[a]), sub(P[c], P[a])); if (len(n) < 1e-7) continue; F.push([a, b, c]); for (const i of [a, b, c]) N[id[i]] = add(N[id[i]], n); }
-    for (const [a, b, c] of F) this.tri.push({ v: [P[a], P[b], P[c]], n: [a, b, c].map(i => norm(N[id[i]])), mat: this.mat, col: colorOf ? colorOf(a) : this.col });
+    for (const [a, b, c] of F) this.tri.push({ v: [P[a], P[b], P[c]], n: [a, b, c].map(i => norm(N[id[i]])), mat: this.mat, part: this.part, col: colorOf ? colorOf(a) : this.col });
     return this;
   }
   quad(a, b, c, d) { return this.emit([a, b, c, d], [[0, 1, 2], [0, 2, 3]], false); }
@@ -51,7 +53,7 @@ export class Mesh {
 }
 
 // Bounding volume tree, so a ray meets a handful of triangles and not all of them.
-export function pack(mesh) {
+export function pack(mesh, parts = []) {
   const T = mesh.tri, n = T.length, C = new Float32Array(n * 3), lo = new Float32Array(n * 3), hi = new Float32Array(n * 3), order = new Uint32Array(n);
   T.forEach((t, i) => { order[i] = i; for (let k = 0; k < 3; k++) { const a = t.v[0][k], b = t.v[1][k], c = t.v[2][k]; lo[i * 3 + k] = Math.min(a, b, c); hi[i * 3 + k] = Math.max(a, b, c); C[i * 3 + k] = (a + b + c) / 3; } });
   const nodes = [null], area = b => { const x = b[3] - b[0], y = b[4] - b[1], z = b[5] - b[2]; return x * y + y * z + z * x; }, empty = () => [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], grow = (b, i) => { for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], lo[i * 3 + k]); b[k + 3] = Math.max(b[k + 3], hi[i * 3 + k]); } }, join = (a, b) => { for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], b[k]); a[k + 3] = Math.max(a[k + 3], b[k + 3]); } };
@@ -65,7 +67,7 @@ export function pack(mesh) {
     const l = nodes.length; nodes.push(null, null); nodes[id] = [b, l, 0]; jobs.push([l, s, i, d + 1], [l + 1, i, e, d + 1]);
   }
   const W = 2048, tex = c => { const h = Math.max(1, Math.ceil(c / W)); return { w: W, h, d: new Float32Array(W * h * 4) }; }, tt = tex(n * 6), bt = tex(nodes.length * 2);
-  order.forEach((o, i) => { const t = T[o], q = i * 24, c = t.col.map(v => Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255)); tt.d.set([...t.v[0], t.mat, ...sub(t.v[1], t.v[0]), c[0] + c[1] * 256 + c[2] * 65536, ...sub(t.v[2], t.v[0]), 0, ...t.n[0], 0, ...t.n[1], 0, ...t.n[2], 0], q); });
+  order.forEach((o, i) => { const t = T[o], q = i * 24, c = t.col.map(v => Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255)); tt.d.set([...t.v[0], t.mat, ...sub(t.v[1], t.v[0]), c[0] + c[1] * 256 + c[2] * 65536, ...sub(t.v[2], t.v[0]), parts.indexOf(t.part) + 1, ...t.n[0], 0, ...t.n[1], 0, ...t.n[2], 0], q); });
   nodes.forEach(([b, a, c], i) => bt.d.set([b[0], b[1], b[2], a, b[3], b[4], b[5], c], i * 8));
   return { tt, bt, n, nodes: nodes.length, deep };
 }
