@@ -7,13 +7,26 @@ const vn = (seed, x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2
 const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003; return h; };
 export const noise = vn;
 
+// Crayon: a flat colour underneath, then a lot of quick strokes that miss a bit.
+const wax = {}; function waxOf(c) {
+  return wax[c] ??= (() => { const n = 384, o = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = o.getContext('2d'); g.strokeStyle = c; g.lineCap = 'round';
+    for (let i = 0; i < 520; i++) { const x = (h1(i * 5 + 1) + 1) / 2 * n, y = (h1(i * 5 + 2) + 1) / 2 * n, l = 50 + (h1(i * 5 + 3) + 1) * 46, a = -.92 + h1(i * 5 + 4) * .1; g.lineWidth = 3 + (h1(i * 7 + 3) + 1) * 3.4; g.globalAlpha = .1 + (h1(i * 3 + 5) + 1) * .12; for (const u of [-n, 0, n]) for (const v of [-n, 0, n]) { if (x + u + l < 0 || x + u - l > n || y + v + l < 0 || y + v - l > n) continue; g.beginPath(); g.moveTo(x + u, y + v); g.quadraticCurveTo(x + u + Math.cos(a) * l * .5 + 3, y + v + Math.sin(a) * l * .5, x + u + Math.cos(a) * l, y + v + Math.sin(a) * l); g.stroke(); } }
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; for (let i = 0; i < 5200; i++) { g.globalAlpha = .16 + (h1(i * 2 + 9000) + 1) * .2; g.fillRect((h1(i * 2 + 3000) + 1) / 2 * n, (h1(i * 2 + 6001) + 1) / 2 * n, 1.6, 1.6); } return o; })();
+}
+export function crayon(g, P, c) {
+  g.save(); g.clip(P); const f = g.createPattern(waxOf(c), 'repeat'); f.setTransform(new DOMMatrix().scale(.42)); g.fillStyle = c; g.globalAlpha *= .62; g.fillRect(-1000, -1000, 4000, 4000); g.globalAlpha /= .62; g.fillStyle = f; g.fillRect(-1000, -1000, 4000, 4000); g.restore();
+}
+
 export class Ink {
-  constructor(ctx, { paper = COLOR.paper, fig = COLOR.paper, ink = COLOR.ink, boil = 0, rich = false, weight = LINE.pen, wobble = LINE.wobble, ws = 1 } = {}) {
-    Object.assign(this, { ctx, paper, fig, ink, boil, rich, weight, wobble: wobble * ws ** .7, ws, s: 1 });
+  static dye = {}; // what each part of the street has been coloured in with
+  constructor(ctx, { paper = COLOR.paper, fig = COLOR.paper, ink = COLOR.ink, boil = 0, rich = false, weight = LINE.pen, wobble = LINE.wobble, ws = 1, wax = false, pick = null } = {}) {
+    Object.assign(this, { ctx, paper, fig, ink, boil, rich, weight, wobble: wobble * ws ** .7, ws, wax, pick, part: null, s: 1 });
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   }
   // Give a thing a name and its wobble is the same every time it's drawn.
-  piece(name) { this.s = hash(name); return this; }
+  piece(name, part = null) { this.s = hash(name); this.part = part; return this; }
+  // For drawing things that never take the colour of what they're sitting on, like snow.
+  plain(fn) { const q = this.part; this.part = null; fn(); this.part = q; }
   color(c) { return c === 'ink' ? this.ink : c === 'fig' ? this.fig : c === 'paper' ? this.paper : c; }
 
   _dense(p, close, smooth) {
@@ -44,7 +57,8 @@ export class Ink {
   }
   shape(p, { close = false, smooth = true, fill, w = this.weight, col = 'ink', stroke = true, tex, amp = this.wobble } = {}) {
     const c = this.ctx, d = this._dense(p, close, smooth), seed = this.s += 3, P = this._path(d, close, seed, amp);
-    if (fill) { c.fillStyle = this.color(fill); c.fill(P); }
+    if (this.pick) { if (fill === 'paper' && this.part) { c.fillStyle = this.pick(this.part); c.fill(P); } else if (fill && !this.part) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = '#0f0'; c.fill(P); c.restore(); } return P; } // green: never takes the colour
+    if (fill) { const dye = fill === 'paper' ? this.part && Ink.dye[this.part] : this.wax && fill[0] === '#' && fill; c.fillStyle = dye ? this.paper : this.color(fill); c.fill(P); if (dye && dye !== '#ffffff') crayon(c, P, dye); else if (dye) { c.fillStyle = dye; c.fill(P); } }
     if (tex) this._texture(P, p, tex);
     if (stroke) {
       w *= this.ws;
