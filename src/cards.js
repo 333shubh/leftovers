@@ -13,7 +13,7 @@ const load = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } ca
 
 // mine: what I'm leaving. theirs: what someone left for me. base: whatever was in the house before that.
 // now: everything you can see in the house at the moment.
-export const gift = { mine: tidy(load(KEY)), theirs: null, base: null, replying: false, found: new Set(), rev: 0, now: null, onchange() {}, sound() {}, turned: () => false, get own() { return !this.theirs || this.replying; }, get left() { return ALL.filter(k => has(this.theirs, k) && !this.found.has(k)); } };
+export const gift = { mine: tidy(load(KEY)), theirs: null, base: null, replying: false, found: new Set(), rev: 0, now: null, onchange() {}, sound() {}, begin() {}, turned: () => false, get own() { return !this.theirs || this.replying; }, get left() { return ALL.filter(k => has(this.theirs, k) && !this.found.has(k)); } };
 const refresh = () => { gift.rev++; gift.now = layer(gift.base || blank(), gift.own ? gift.mine : gift.theirs); gift.onchange(); }; gift.now = layer(blank(), gift.mine);
 const save = () => { try { localStorage.setItem(gift.replying ? BACK : KEY, JSON.stringify(gift.replying ? { ...gift.mine, re: gift.re } : gift.mine)); } catch { /* private window: it just won't be remembered */ } refresh(); };
 const them = () => gift.mine.to || 'someone', by = k => gift.now.who[k] || 'Someone';
@@ -124,6 +124,14 @@ export function openSend() {
 // Same house, your turn. What they left stays where it is.
 export function reply() {
   const t = gift.theirs, old = load(BACK); gift.base = layer(gift.base || blank(), t); gift.replying = true; gift.mine = old.re === gift.re ? tidy(old) : { ...blank(), to: t.from, from: t.to }; save(); openSend();
+}
+// You've been round their house. Now make one of your own, for somebody else. Nothing of theirs comes with you.
+export function another() {
+  const old = tidy(load(KEY)), n = count(old), me = (gift.replying && gift.mine.from) || gift.theirs.to || old.from, [a, to] = field('Who is it for?', '', LIMIT.name, 'Their name'), [b, from] = field('Who is it from?', me, LIMIT.name, 'Your name');
+  const begin = things => { Object.assign(gift, { theirs: null, base: null, back: false, replying: false, re: null, found: new Set(), mine: tidy({ ...things, to: to.value, from: from.value }) }); history.pushState(null, '', location.pathname); save(); dlg.close(); gift.begin(); }; // the back button still goes to their house
+  const button = (className, textContent, things) => el('button', { className, type: 'button', textContent, onclick: () => begin(things) });
+  show('', h('Make one for someone'), p(n ? `You already left ${n === 1 ? 'one thing' : n + ' things'}${old.to ? ` for ${old.to}` : ''} on this device. Start empty and they’re cleared here, or keep them and change what you like.` : 'An empty house, and your turn to leave things around it. Then send it, and they go looking.'), a, b,
+    el('div', { className: 'row' }, button('do', n ? 'Start empty' : 'Start leaving things', {}), n ? button('quiet', 'Keep what I left', old) : null));
 }
 export async function arrive() {
   const h = location.hash, long = /^#for=(.+)$/.exec(h); if (h.length < 6) return;
