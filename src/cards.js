@@ -1,7 +1,7 @@
 // The cards you write on, and the ones you find.
 import { slim } from './slim.js';
 import { putAway, takeOut, isShort } from './house.js';
-import { blank, tidy, pack, unpack, bundle, unbundle, shrink, has, count, layer, mirrorArt, bytesOf, ALL, LIMIT } from './gift.js';
+import { blank, tidy, pack, unpack, bundle, unbundle, shrink, has, count, dressed, layer, mirrorArt, bytesOf, ALL, LIMIT } from './gift.js';
 import { KINDS, look, spotify, coverOf, linkOf, appleOf } from './covers.js';
 import { HATS, plainHat, tidyHat } from './props.js';
 import { head } from './people.js';
@@ -13,7 +13,7 @@ const load = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } ca
 
 // mine: what I'm leaving. theirs: what someone left for me. base: whatever was in the house before that.
 // now: everything you can see in the house at the moment.
-export const gift = { mine: tidy(load(KEY)), theirs: null, base: null, replying: false, found: new Set(), rev: 0, now: null, onchange() {}, sound() {}, begin() {}, turned: () => false, get own() { return !this.theirs || this.replying; }, get left() { return ALL.filter(k => has(this.theirs, k) && !this.found.has(k)); } };
+export const gift = { dress(d) { this.mine = { ...this.mine, dress: d }; save(); }, get any() { return count(this.mine) > 0 || dressed(this.mine); }, mine: tidy(load(KEY)), theirs: null, base: null, replying: false, found: new Set(), rev: 0, now: null, onchange() {}, sound() {}, begin() {}, turned: () => false, get own() { return !this.theirs || this.replying; }, get left() { return ALL.filter(k => has(this.theirs, k) && !this.found.has(k)); } };
 const refresh = () => { gift.rev++; gift.now = layer(gift.base || blank(), gift.own ? gift.mine : gift.theirs); gift.onchange(); }; gift.now = layer(blank(), gift.mine);
 const save = () => { try { localStorage.setItem(gift.replying ? BACK : KEY, JSON.stringify(gift.replying ? { ...gift.mine, re: gift.re } : gift.mine)); } catch { /* private window: it just won't be remembered */ } refresh(); };
 const them = () => gift.mine.to || 'someone', by = k => gift.now.who[k] || 'Someone';
@@ -108,8 +108,8 @@ export const write = k => WRITE[k](), read = k => {
 const sent = {};
 export function openSend() {
   const g = gift.mine, n = count(g), back = gift.replying, [a, to] = field('Who is it for?', g.to, LIMIT.name, 'Their name'), [b, from] = field('Who is it from?', g.from, LIMIT.name, 'Your name'), keep = () => { gift.mine = tidy({ ...gift.mine, to: to.value, from: from.value }); save(); };
-  to.onchange = from.onchange = keep; if (!n) return back ? show('', h('Leave something back'), p('Open any room and leave something in it. Then send the house home, with both your things inside.'), el('div', { className: 'row' }, el('button', { className: 'do', type: 'button', textContent: 'Go in', onclick: () => dlg.close() }))) : show('', h('Make this house for someone'), p('Leave things around the rooms: photos, a note, your voice on the answering machine, a book, a film and a song, and a letter for next year. Then send them the house, and they go looking.'), a, b, el('div', { className: 'row' }, el('button', { className: 'do', type: 'button', textContent: 'Start leaving things', onclick: () => { keep(); dlg.close(); } })));
-  const msg = p('', 'n'), under = () => { if (!back) return null; const u = { ...gift.base }; for (const k of ALL) if (has(gift.mine, k)) { u[k] = blank()[k]; } return u; }, link = async () => {
+  to.onchange = from.onchange = keep; const done = dressed(g); if (!n && !done) return back ? show('', h('Leave something back'), p('Open any room and leave something in it. Then send the house home, with both your things inside.'), el('div', { className: 'row' }, el('button', { className: 'do', type: 'button', textContent: 'Go in', onclick: () => dlg.close() }))) : show('', h('Make this house for someone'), p('Colour it in, put up some decorations, and leave things around the rooms: photos, a note, your voice on the answering machine, a book, a film and a song, and a letter for next year. Then send them the house, and they go looking.'), a, b, el('div', { className: 'row' }, el('button', { className: 'do', type: 'button', textContent: 'Start leaving things', onclick: () => { keep(); dlg.close(); } })));
+  const msg = p('', 'n'), under = () => { if (!back) return null; const u = { ...gift.base }; for (const k of ALL) if (has(gift.mine, k)) { u[k] = blank()[k]; } if (g.dress) u.dress = null; return u; }, link = async () => {
     keep(); const all = [gift.mine, under()], same = JSON.stringify(all), home = location.origin + location.pathname; if (sent.same === same) return sent.url; // asked twice, saved once
     try { sent.url = home + await putAway(await bundle(...all)); sent.same = same; return sent.url; } catch { return home + '#for=' + await pack(...await Promise.all(all.map(slim))); }
   }; msg.setAttribute('role', 'status');
@@ -119,7 +119,7 @@ export function openSend() {
     const u = await coming; if (ok) msg.textContent = u.length < 200 ? 'Copied. Send it to them.' : 'Copied, but the short link didn’t work just now, so this one is very long. Try again in a minute, or send it by email.'; else { const i = el('input', { value: u, readOnly: true }); i.setAttribute('aria-label', 'Link'); msg.replaceChildren('Copy this: ', i); i.select(); }
   } });
   const look = el('button', { className: 'quiet', type: 'button', textContent: 'See it the way they will', onclick: async () => { const w = open('', '_blank'), u = await link(); if (w) w.location = u; else location.href = u; } });
-  show('', h(back ? 'Send it back' : 'Send the house'), p(back ? `You’ve left ${n === 1 ? 'one thing' : n + ' things'}. ${g.to ? g.to + ' will' : 'They’ll'} see it in the same house, with everything that was already here.` : n === ALL.length ? 'There’s something in every room.' : `You’ve left ${n} of ${ALL.length} things.`), a, b, el('div', { className: 'row' }, copy, look), msg, p('Everything is locked before it’s saved. Only the link opens it, for a year.', 'fine'), /^(localhost|127\.)/.test(location.hostname) ? p('This copy only runs on your computer. Send the link from the online version.', 'warn') : null);
+  show('', h(back ? 'Send it back' : 'Send the house'), p(back ? `You’ve ${n ? `left ${n === 1 ? 'one thing' : n + ' things'}` : 'done the house up'}. ${g.to ? g.to + ' will' : 'They’ll'} see it in the same house, with everything that was already here.` : n === ALL.length ? 'There’s something in every room.' : n ? `You’ve left ${n} of ${ALL.length} things${done ? ', and done the house up' : ''}.` : 'It’s all in your colours. There’s nothing hidden in it yet, if you want to leave a note first.'), a, b, el('div', { className: 'row' }, copy, look), msg, p('Everything is locked before it’s saved. Only the link opens it, for a year.', 'fine'), /^(localhost|127\.)/.test(location.hostname) ? p('This copy only runs on your computer. Send the link from the online version.', 'warn') : null);
 }
 // Same house, your turn. What they left stays where it is.
 export function reply() {
@@ -127,15 +127,15 @@ export function reply() {
 }
 // You've been round their house. Now make one of your own, for somebody else. Nothing of theirs comes with you.
 export function another() {
-  const old = tidy(load(KEY)), n = count(old), me = (gift.replying && gift.mine.from) || gift.theirs.to || old.from, [a, to] = field('Who is it for?', '', LIMIT.name, 'Their name'), [b, from] = field('Who is it from?', me, LIMIT.name, 'Your name');
+  const old = tidy(load(KEY)), n = count(old), some = n > 0 || dressed(old), mine = gift.own && !gift.replying, me = (gift.replying && gift.mine.from) || gift.theirs?.to || old.from, [a, to] = field('Who is it for?', '', LIMIT.name, 'Their name'), [b, from] = field('Who is it from?', me, LIMIT.name, 'Your name');
   const begin = things => { Object.assign(gift, { theirs: null, base: null, back: false, replying: false, re: null, found: new Set(), mine: tidy({ ...things, to: to.value, from: from.value }) }); history.pushState(null, '', location.pathname); save(); dlg.close(); gift.begin(); }; // the back button still goes to their house
-  const button = (className, textContent, things) => el('button', { className, type: 'button', textContent, onclick: () => begin(things) });
-  show('', h('Make one for someone'), p(n ? `You already left ${n === 1 ? 'one thing' : n + ' things'}${old.to ? ` for ${old.to}` : ''} on this device. Start empty and they’re cleared here, or keep them and change what you like.` : 'An empty house, and your turn to leave things around it. Then send it, and they go looking.'), a, b,
-    el('div', { className: 'row' }, button('do', n ? 'Start empty' : 'Start leaving things', {}), n ? button('quiet', 'Keep what I left', old) : null));
+  const button = (className, textContent, onclick) => el('button', { className, type: 'button', textContent, onclick }), what = [n === 1 ? 'the one thing you left' : n ? `the ${n} things you left` : '', dressed(old) ? 'your colours and decorations' : ''].filter(Boolean).join(', and ');
+  show('', h(mine ? 'Start fresh' : 'Make one for someone'), p(mine ? `This clears ${what}, so you can do the house up for someone new. Houses you’ve already sent stay just as they were.` : some ? `You already have a house on this device${old.to ? `, for ${old.to}` : ''}, with ${what}. Start fresh and that’s cleared here, or carry on from it.` : 'An empty house, and your turn to do it up and leave things around it. Then send it, and they go looking.'), a, b,
+    el('div', { className: 'row' }, button('do', some ? 'Clear it and start fresh' : 'Start leaving things', () => begin({})), mine ? button('quiet', 'Keep it as it is', () => dlg.close()) : some ? button('quiet', 'Keep what I have', () => begin(old)) : null));
 }
 export async function arrive() {
   const h = location.hash, long = /^#for=(.+)$/.exec(h); if (h.length < 6) return;
-  try { if (!long && !isShort(h)) throw Error('cut'); const { top, under } = long ? await unpack(long[1]) : await unbundle(await takeOut(h)); if (count(top)) { gift.theirs = top; gift.base = under; gift.back = !!under; gift.re = h.slice(-32); gift.found = new Set(); } }
+  try { if (!long && !isShort(h)) throw Error('cut'); const { top, under } = long ? await unpack(long[1]) : await unbundle(await takeOut(h)); if (count(top) || dressed(top)) { gift.theirs = top; gift.base = under; gift.back = !!under; gift.re = h.slice(-32); gift.found = new Set(); } }
   catch (e) { gift.broken = long || e.message === 'cut' || e.name === 'OperationError' ? 'Part of that link is missing, so here’s an empty house. Knock.' : e.message === 'gone' ? 'Nothing is saved at that link any more, so here’s an empty house. Knock.' : 'Their things didn’t load. Refresh to try again.'; } refresh();
 }
 // A picture of the house, to post or print.
