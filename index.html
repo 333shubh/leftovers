@@ -20,8 +20,8 @@
     /* A button is a word with a line under it. */
     :root { --lift: 0 0 3px rgb(20 8 0 / .7), 0 1px 12px rgb(20 8 0 / .75); }
     .word { position: fixed; min-height: 44px; min-width: 44px; padding: 0 6px; font-size: 16px; color: var(--ink); white-space: nowrap; text-decoration: underline 1px; text-underline-offset: 6px; transition: text-underline-offset .2s; } .word:hover { text-underline-offset: 3px; }
-    [data-phase="room"] .word { color: #fff; text-shadow: var(--lift); } .black .word { color: #fff; } #tags .word { transform: translateX(-50%); animation: in .6s .3s both; }
-    #send { position: static; pointer-events: auto; font-size: 17px; }
+    [data-phase="room"] .word { color: #fff; text-shadow: var(--lift); } .black .word { color: #fff; } #tags .word { z-index: 1; transform: translateX(-50%); animation: in .6s .3s both; }
+    #send, #fresh { position: static; pointer-events: auto; font-size: 17px; }
     /* Writing and finding. No box: the room goes quiet behind the words. */
     #card { --line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='8'%3E%3Cpath d='M0 4.4c18-2 31 1.6 52 .4s36-2.4 58-.8 40 2 60 .3 32-1.5 50 .1' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E"); margin: auto; width: min(460px, calc(100vw - 40px)); max-height: 100dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 56px 4px 40px; border: 0; background: transparent; color: var(--ink); cursor: auto; touch-action: auto; user-select: text; -webkit-user-select: text; outline: none; }
     #card::backdrop { background: rgb(255 255 255 / .93); } [data-phase="room"] #card { --line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='8'%3E%3Cpath d='M0 4.4c18-2 31 1.6 52 .4s36-2.4 58-.8 40 2 60 .3 32-1.5 50 .1' fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E"); color: #fff; } [data-phase="room"] #card::backdrop { background: rgb(22 11 5 / .8); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }

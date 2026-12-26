@@ -100,7 +100,10 @@ const READ = {
   mirror: g => { const c = el('canvas', { width: 440, height: 570 }); c.setAttribute('role', 'img'); c.setAttribute('aria-label', `A drawing by ${by('mirror')}`); steam(c.getContext('2d'), g.mirror, 440, 570); show('mirror', h(`${by('mirror')} was here`), c); },
 };
 export const found = k => { if (gift.theirs && !gift.replying && has(gift.theirs, k) && !gift.found.has(k) && (k !== 'letter' || gift.turned())) { gift.found.add(k); gift.sound('light'); gift.onchange(); } };
-export const write = k => WRITE[k](), read = k => { if (!has(gift.now, k)) return; READ[k](gift.now); found(k); };
+export const write = k => WRITE[k](), read = k => {
+  if (!has(gift.now, k)) return; READ[k](gift.now); found(k); if (!gift.replying || k === 'voice') return; // looking at theirs again on your turn: yours can go here too
+  dlg.append(el('div', { className: 'row' }, el('button', { className: 'do', type: 'button', textContent: 'Leave your own', onclick: () => write(k) })));
+};
 
 const sent = {};
 export function openSend() {
