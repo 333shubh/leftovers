@@ -6,7 +6,7 @@ import { ROOMS, STAGE, HAT, TOLD, town, romp } from './rooms.js';
 import { clockFace, paperHat } from './props.js';
 import { Sound } from './sound.js';
 import { Outdoors, wind } from './outdoors.js';
-import { gift, TAGS, write, read, openSend, openPicture, reply, arrive, busy, found } from './cards.js';
+import { gift, TAGS, write, read, openSend, openPicture, reply, another, arrive, busy, found } from './cards.js';
 import { ITEMS, ALL, has, count, spotOf, record, ready, paint as paintGift, mark } from './gift.js';
 import { clipOf } from './covers.js';
 import { ACTS, drawAct, later } from './acts.js';
@@ -21,6 +21,7 @@ const UNCLE = { x: 575, y: 756 };
 
 // phase: party → goodbye → street ⇄ fly ⇄ room, and street → midnight → street
 const S = { phase: 'party', at: 0, era: 'then', turned: false, hours: 1.2, visited: new Set(), hat: 0, hatAt: 0, look: 0, lookAt: -1, seen: {}, snow: 0, hover: null, done: new Set() };
+const EVENING = () => ({ era: 'then', turned: false, hours: 1.2, visited: new Set(), hat: 0, look: 0, lookAt: -1, seen: {}, done: new Set(), react: null }); // the first night again, nothing touched
 const light = { x: 0, y: 0, tx: 0, ty: 0, r: 0, still: 0 }; // CSS pixels: the same light indoors and out
 const FONT = getComputedStyle(document.body).fontFamily;
 const mouse = { on: false, ui: false, pts: [] }, embers = new Embers(), sky = new Sky((k, n) => snd.play(k, n));
@@ -76,14 +77,15 @@ function ui() {
 Room.extra = (c, k, era, t) => { if (era === 'next' && S.done.has(k)) later(c, k, t); paintGift(c, k, gift.now, era, t, { turned: S.turned && S.era === 'next', fresh: !gift.own && has(gift.theirs, 'voice') && !gift.found.has('voice') }); };
 gift.sound = (k, n) => { snd.start(); snd.play(k, n); }; gift.turned = () => S.turned; gift.onchange = () => { out.hat = gift.now.hat; S.tried = null; ui(); };
 gift.quiet = v => { snd.quiet = v; }; gift.hush = () => snd.stopTape(); gift.play = async b => { record.tape = true; try { await snd.tape(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); } finally { record.tape = false; } };
-$('send').onclick = () => gift.own ? openSend() : reply();
+$('send').onclick = () => gift.own ? openSend() : reply(); $('fresh').onclick = another;
+gift.begin = () => { Object.assign(S, { lit: true, ...EVENING() }); town.left = town.right = false; go('street'); say('An empty house. Open a window and leave something in it.'); $('send').focus({ preventScroll: true }); };
 // Just words, next to the thing they're about. Two at most in a room.
 const slots = [0, 1].map(i => { const tag = $('tags').appendChild(Object.assign(document.createElement('button'), { className: 'word', hidden: true })), thing = $('tags').appendChild(Object.assign(document.createElement('button'), { className: 'spot', hidden: true, tabIndex: -1 })), o = { tag, thing, key: null }; thing.ariaHidden = 'true'; tag.onclick = () => gift.own ? write(o.key) : read(o.key); thing.onclick = () => gift.own && has(gift.mine, o.key) ? write(o.key) : read(o.key); return o; });
 // Where the words sit, measured from the middle of the room and up from the floor. The second pair is for when something's there.
 const WORDS = { photos: [172, 160], hat: [-119, 142, -119, 158], note: [122, 132, 122, 56], letter: [77, 34], voice: [153, 124], keep: [-272, 188, -291, 130], mirror: [-45, 112], secret: [-192, 222, -192, 192] };
 function giftUi() {
   const p = S.phase, keys = p === 'room' && ITEMS[room?.k] || [], th = gift.theirs, own = gift.own, n = count(gift.own ? gift.mine : th), left = gift.left.length, send = $('send');
-  send.hidden = p !== 'street' || (!own && !gift.found.size); send.textContent = !own ? 'Leave something back' : gift.replying ? (n ? 'Send it back' : 'Leave something back') : n ? 'Send the house' : 'Make it for someone';
+  send.hidden = p !== 'street' || (!own && !gift.found.size); send.textContent = !own ? 'Leave something back' : gift.replying ? (n ? 'Send it back' : 'Leave something back') : n ? 'Send the house' : 'Make it for someone'; $('fresh').hidden = p !== 'street' || !th || !(gift.replying || gift.found.size || S.visited.size);
   slots.forEach((o, i) => { const k = o.key = keys[i], here = k && has(gift.now, k) && (own || k !== 'secret' || !has(th, k) || gift.found.has(k)); o.thing.hidden = !here; o.tag.hidden = !(k && (own || here)); if (k) o.tag.textContent = own ? TAGS[k][+has(gift.mine, k)] : k === 'letter' && !S.turned ? 'Sealed until next year' : k === 'voice' ? 'Play the message' : 'Look closer'; });
   const song = room?.k === 'bed' && p === 'room' && has(gift.now, 'keep') && gift.now.keep[2]; $('record').hidden = !song; if (song) $('record').firstElementChild.textContent = S.stopped ? 'Play the record' : 'Stop the record';
   if (p === 'party' && th) return `${th.from || 'Someone'} left ${n === 1 ? 'something' : n + ' things'} ${gift.back ? 'back' : 'in here'}${th.to ? ` for you, ${th.to}` : ' for you'}. Knock.`; if (p === 'party' && gift.broken) return gift.broken; if (p !== 'street') return null;
@@ -92,6 +94,7 @@ function giftUi() {
 }
 function placeGift(R) {
   const { cx, floor } = ROOMS[room.k]; for (const o of slots) { if (!o.key) continue; const a = WORDS[o.key], full = has(gift.now, o.key) && a[2] ? 2 : 0, q = spotOf(o.key), [x, y] = toScreen(R, cx + a[full], floor - a[full + 1]), w = o.tag.offsetWidth / 2 + 10; box(o.thing, R, q.x, q.y, q.w, q.h); o.tag.style.left = clamp(x, w, W - w) + 'px'; const away = o.key === 'keep' ? clamp(-x / 60, 0, 1) : 0; o.tag.style.top = clamp(lerp(y - 22, H * .17, away), 64, H - 118) + 'px'; } // while the corner is still off to the side, wait above everyone's heads
+  const [A, B] = slots.map(o => o.tag); if (!A.hidden && !B.hidden) { const [a, b] = [A, B].map(e => [parseFloat(e.style.left), parseFloat(e.style.top), e.offsetWidth / 2, e.offsetHeight]), high = a[1] <= b[1] ? A : B, low = Math.max(a[1], b[1]); if (Math.abs(a[0] - b[0]) < a[2] + b[2] + 8 && low - Math.min(a[1], b[1]) < a[3]) high.style.top = low - a[3] + 'px'; } // on a narrow phone, two words never share a line
   if (!gift.own && gift.theirs.secret && room.k === 'kids' && !gift.found.has('secret')) { const o = spotOf('secret'), [x, y] = toScreen(R, o.x + o.w / 2, o.y + o.h / 2), d = Math.hypot(light.x - x, light.y - y); S.near = d < light.r * .7 ? (S.near || 0) + 1 / 60 : 0; if (S.near > .7) { S.near = 0; found('secret'); say(`On the wall, only in the light: ${gift.theirs.secret}`); } }
 }
 // ---------- the record player ----------
@@ -176,7 +179,7 @@ $('clock').onclick = () => {
 addEventListener('beforeprint', () => document.body.classList.toggle('keep', $('card').className === 'picture'));
 $('mute').onclick = () => { snd.setOn(!snd.on); $('mute').title = snd.on ? 'Sound on' : 'Sound off'; $('mute').setAttribute('aria-pressed', snd.on); };
 $('skip').onclick = () => { sky.clear(); Object.assign(S, { era: 'next', turned: true, hours: 9.7, lit: true }); go('street'); say('New Year’s morning. Your light now shows next year.'); };
-$('again').onclick = () => { Object.assign(S, { lit: false, era: 'then', turned: false, hours: 1.2, visited: new Set(), hat: 0, look: 0, lookAt: -1, seen: {}, done: new Set(), react: null }); town.left = town.right = false; light.r = 0; snd.mix({}); go('party'); };
+$('again').onclick = () => { Object.assign(S, { lit: false, ...EVENING() }); town.left = town.right = false; light.r = 0; snd.mix({}); go('party'); };
 document.addEventListener('visibilitychange', () => { document.title = document.hidden ? 'still here?' : 'Leftovers'; if (snd.ac) document.hidden ? snd.ac.suspend() : snd.ac.resume(); });
 
 // ---------- drawing ----------
@@ -368,7 +371,7 @@ function loop(ms) {
 }
 addEventListener('keydown', () => S.kb = true); addEventListener('pointerdown', () => S.kb = false);
 
-document.fonts?.load(`700 60px ${FONT}`); resize(); addEventListener('resize', resize); [light.x, light.y] = [light.tx, light.ty] = toScreen(V, 412, 450); go('party'); arrive(); addEventListener('hashchange', () => location.reload());
+document.fonts?.load(`700 60px ${FONT}`); resize(); addEventListener('resize', resize); [light.x, light.y] = [light.tx, light.ty] = toScreen(V, 412, 450); go('party'); arrive(); for (const e of ['hashchange', 'popstate']) addEventListener(e, () => location.reload());
 // Jump links for reviewing: ?at=street, ?at=living (or any room), ?at=midnight, ?at=next
 const at = new URLSearchParams(location.search).get('at');
 if (at === 'next') { S.turned = true; S.era = 'next'; S.hours = 9.7; } if (at) S.lit = true; if (at === 'street' || at === 'next') go('street'); if (at === 'midnight') go('midnight'); if (ROOMS[at]) { go('street'); enter(at); }
