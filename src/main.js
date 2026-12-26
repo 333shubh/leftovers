@@ -90,12 +90,12 @@ const dress = dressing({
   at: (x, y) => toWorld(S.phase === 'room' ? roomCam(room.k) : V, x, y), middle: () => toWorld(S.phase === 'room' ? roomCam(room.k) : V, W / 2, H * .4), scale: () => S.phase === 'room' ? 2.4 : street.scale, say: t => say(t), sound: (k, n) => { snd.start(); snd.play(k, n); }, changed: () => ui(),
   pick: (x, y) => { if (S.phase === 'room') return room.scene.partAt(x, y); const t = out.hit(x, y); return typeof t === 'number' ? 'tree' + t : partAt(x, y); },
   spotOf: (place, k) => place !== 'street' ? null : k === 'tree0' ? [122, 380] : k === 'tree1' ? [886, 390] : partSpot(k),
-  snapshot: at => { if (calm) return; const v = S.phase === 'room' ? roomCam(room.k) : V, [x, y] = at ? toScreen(v, ...at) : [W / 2, H / 2]; still.width = cv.width; still.height = cv.height; still.getContext('2d').drawImage(cv, 0, 0); S.pour = { x, y, at: T }; },
+  snapshot: at => { if (calm) return; const v = S.phase === 'room' ? roomCam(room.k) : V, [x, y] = at ? toScreen(v, ...at) : [W / 2, H / 2]; still.width = cv.width; still.height = cv.height; still.getContext('2d').drawImage(cv, 0, 0); S.pour = { x, y, at: T, v: { ...v } }; },
 });
 dress.closed = () => { mouse.pts = []; if (S.kb) $('dress').focus({ preventScroll: true }); };
 $('dress').onclick = () => { snd.start(); snd.play('paper'); S.hover = null; S.lookAt = -1; dress.open(S.phase === 'room' ? room.k : 'street'); if (S.kb) $('box').firstChild.focus(); };
 // The colour soaks outwards from where you put it: what was there before is peeled back in a growing circle.
-function pour() { const p = S.pour; if (!p) return; const u = (T - p.at) / .8; if (u >= 1) return S.pour = null; const far = Math.hypot(Math.max(p.x, W - p.x), Math.max(p.y, H - p.y)); g.save(); flat(); lightPath(g, p.x, p.y, Math.max(1, u ** 1.7 * far), T * 3, 2.4); g.rect(0, 0, W, H); g.clip('evenodd'); g.drawImage(still, 0, 0, W, H); g.restore(); }
+function pour() { const p = S.pour; if (!p) return; const u = (T - p.at) / .8; const v = S.phase === 'room' ? roomCam(room.k) : V, dx = v.x - p.v.x, dy = v.y - p.v.y; if (u >= 1 || Math.abs(v.v / p.v.v - 1) > .004) return S.pour = null; const far = Math.hypot(Math.max(p.x, W - p.x), Math.max(p.y, H - p.y)); g.save(); flat(); g.translate(dx, dy); lightPath(g, p.x, p.y, Math.max(1, u ** 1.7 * far), T * 3, 2.4); g.rect(0, 0, W, H); g.clip('evenodd'); g.drawImage(still, 0, 0, W, H); g.restore(); }
 // A faint wash over whatever you're about to colour.
 function preview(place) { const k = dress.hover; if (!k || dress.held || k.startsWith('tree')) return; const c = dress.tool === 'rubber' ? '#ffffff' : dress.colour, id = place + k + c; if (lit.id !== id) { lit.id = id; lit.c = place === 'street' ? partMask(k, c) : room.scene.partMask(k, c); if (!lit.c) lit.id = null; } if (!lit.c) return; const b = place === 'street' ? STREET : room.scene.box; g.globalAlpha = .3 + .06 * Math.sin(T * 5); g.drawImage(lit.c, b.x, b.y, b.w, b.h); g.globalAlpha = 1; return true; }
 
