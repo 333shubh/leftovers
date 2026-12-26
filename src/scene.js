@@ -4,6 +4,7 @@ import { Ink } from './ink.js';
 import { COLOR, FPS } from './tokens.js';
 import { people, boxOf } from './rooms.js';
 import { cast } from './people.js';
+import { partsOf } from './parts.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; };
 export const paperOf = era => era === 'now' ? COLOR.paper : COLOR[era];
@@ -13,6 +14,7 @@ export class Scene {
   // Without a back, frames stay see-through.
   constructor({ box, scale, ws = 1, back, live, shadow }) { Object.assign(this, { box, scale, ws, shadow, backFn: back, liveFn: live, bg: {}, fr: {}, sh: {}, key: {} }); }
   _begin(c) { const g = c.getContext('2d'), s = this.scale; g.setTransform(s, 0, 0, s, -this.box.x * s, -this.box.y * s); return g; }
+  stale() { this.bg = {}; this.key = {}; } // something in the background changed colour
   back(era) {
     if (!this.bg[era]) {
       const c = this.bg[era] = canvas(this.box.w * this.scale, this.box.h * this.scale), g = this._begin(c);
@@ -54,18 +56,39 @@ const pics = {};
 export function loadRoom(k) {
   return pics[k] ??= (() => { const p = { tint: {}, info: { glows: [] } }; p.ready = Promise.all([...['now', 'lit', 'out'].map(m => { const i = p[m] = new Image(); i.src = `/rooms/${k}-${m}.webp`; return i.decode(); }), fetch(`/rooms/${k}.json`).then(r => r.json()).then(j => p.info = j)]).then(() => { p.gap = gapOf(p.out); p.ok = true; }); return p; })();
 }
+// ---------- painting a room ----------
+// Every room was rendered again with its paintable parts in plain white, along with a map of where each one is.
+// White paint under real lamplight, times your colour, is that colour under the same lamplight.
+const plains = {}; // name: living-now, bed-litK and so on
+export function loadPlain(name) {
+  return plains[name] ??= (() => { const [k] = name.split('-'), o = { at: {} }, get = s => { const i = new Image(); i.src = `/rooms/${name}${s}.webp`; return i.decode().then(() => i); };
+    o.ready = Promise.all([get('P'), get('M')]).then(([p, m]) => { const L = partsOf(k), w = m.naturalWidth, h = Math.round(m.naturalHeight / L.length); o.pic = p; L.forEach((n, i) => { const c = o.at[n] = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(m, 0, -i * h); const d = g.getImageData(0, 0, w, h), q = d.data; for (let j = 0; j < q.length; j += 4) { q[j + 3] = q[j] < 5 ? 0 : q[j]; q[j] = q[j + 1] = q[j + 2] = 255; } g.putImageData(d, 0, 0); }); o.ok = true; }); o.ready.catch(() => delete plains[name]); return o; })();
+}
+export function paintRoom(img, name, dye) {
+  const p = loadPlain(name); if (!p.ok) return null; const W = img.naturalWidth, H = img.naturalHeight, out = canvas(W, H), g = out.getContext('2d'), t = canvas(W, H), q = t.getContext('2d'); g.drawImage(img, 0, 0);
+  for (const k in dye) if (p.at[k]) { q.globalCompositeOperation = 'copy'; q.drawImage(p.pic, 0, 0, W, H); q.globalCompositeOperation = 'multiply'; q.fillStyle = dye[k]; q.fillRect(0, 0, W, H); q.globalCompositeOperation = 'destination-in'; q.drawImage(p.at[k], 0, 0, W, H); g.drawImage(t, 0, 0); } return out;
+}
 const spark = canvas(64, 64); { const g = spark.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,190,90,.95)'); q.addColorStop(.16, 'rgba(255,150,50,.5)'); q.addColorStop(1, 'rgba(255,110,20,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
 export class Room {
   constructor(k, scale) { this.k = k; this.box = boxOf(k); this.pic = loadRoom(k); this.cast = new Scene({ box: this.box, scale, ws: .72, shadow: true, live: (I, e, t, st) => people(I, k, e, t, st) }); }
+  static dye = {}; // room: { part: colour }
+  // The photograph, or the photograph with your colours in it.
+  pictured(m) {
+    const p = this.pic, d = Room.dye[this.k], sig = d ? JSON.stringify(d) : ''; if (!sig) { p.done = null; return p[m]; } if (p.done?.sig !== sig) p.done = { sig }; p.done[m] ??= paintRoom(p[m], `${this.k}-${m}`, d) ?? undefined; return p.done[m] || p[m];
+  }
+  painted() { const d = Room.dye[this.k]; return d ? Promise.all(['now', 'lit'].map(m => loadPlain(`${this.k}-${m}`).ready)) : Promise.resolve(); }
+  // Which part of the room is at this point? Room units, like everything drawn in it.
+  partAt(x, y) { const p = loadPlain(`${this.k}-now`); if (!p.ok) return null; const u = (x - this.box.x) / this.box.w, v = (y - this.box.y) / this.box.h; if (u < 0 || v < 0 || u >= 1 || v >= 1) return null; let best = null, most = 100; for (const k in p.at) { const c = p.at[k], a = c.getContext('2d').getImageData(u * c.width | 0, v * c.height | 0, 1, 1).data[3]; if (a > most) { most = a; best = k; } } return best; }
+  partMask(k, colour) { const a = loadPlain(`${this.k}-now`).at?.[k]; if (!a) return null; const c = canvas(a.width, a.height), g = c.getContext('2d'); g.drawImage(a, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = colour; g.fillRect(0, 0, c.width, c.height); return c; }
   // The lit room, warmed to the colour of the year it belongs to.
   lit(era) {
-    const p = this.pic; if (!p.ok) return null; if (!p.tint[era]) { const c = p.tint[era] = canvas(p.lit.naturalWidth, p.lit.naturalHeight), g = c.getContext('2d'); g.drawImage(p.lit, 0, 0); g.globalCompositeOperation = 'color'; g.globalAlpha = .34; g.fillStyle = COLOR[era]; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = .55; g.fillRect(0, 0, c.width, c.height); } return p.tint[era];
+    const p = this.pic; if (!p.ok) return null; const lit = this.pictured('lit'); if (p.tint[era]?.from !== lit) { const c = p.tint[era] = Object.assign(canvas(p.lit.naturalWidth, p.lit.naturalHeight), { from: lit }), g = c.getContext('2d'); g.drawImage(lit, 0, 0); g.globalCompositeOperation = 'color'; g.globalAlpha = .34; g.fillStyle = COLOR[era]; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = .55; g.fillRect(0, 0, c.width, c.height); } return p.tint[era];
   }
   // Stretch the ceiling and floor past the edge of the picture, for when the camera is still moving.
-  apron(g) { const { x, y, w, h } = this.box, p = this.pic.now; if (!this.pic.ok) return; g.drawImage(p, 0, 0, p.naturalWidth, 2, x, y - 300, w, 301); g.drawImage(p, 0, p.naturalHeight - 2, p.naturalWidth, 2, x, y + h - 1, w, 300); }
+  apron(g) { const { x, y, w, h } = this.box; if (!this.pic.ok) return; const p = this.pictured('now'), W = this.pic.now.naturalWidth, H = this.pic.now.naturalHeight; g.drawImage(p, 0, 0, W, 2, x, y - 300, w, 301); g.drawImage(p, 0, H - 2, W, 2, x, y + h - 1, w, 300); }
   prepare(era, t = 0) { this.lit(era); this.cast.frame(era, t); this.cast.frame('now', t); }
   paint(g, era, t, st = {}, cx = 0, cy = 0, mag = 1) {
-    const { x, y, w, h } = this.box, now = era === 'now', pic = now ? this.pic.now : this.lit(era); g.save(); g.translate(cx, cy); g.scale(mag, mag); g.translate(-cx, -cy); g.fillStyle = now ? '#2a1a10' : COLOR[era]; g.fillRect(x, y, w, h); if (this.pic.ok && pic) g.drawImage(pic, x, y, w, h); this.live(g, t, now ? 1 : .7, era); Room.extra?.(g, this.k, era, t);
+    const { x, y, w, h } = this.box, now = era === 'now', pic = !this.pic.ok ? null : now ? this.pictured('now') : this.lit(era); g.save(); g.translate(cx, cy); g.scale(mag, mag); g.translate(-cx, -cy); g.fillStyle = now ? '#2a1a10' : COLOR[era]; g.fillRect(x, y, w, h); if (this.pic.ok && pic) g.drawImage(pic, x, y, w, h); this.live(g, t, now ? 1 : .7, era); Room.extra?.(g, this.k, era, t);
     this.cast.paint(g, era, t, st); g.restore();
   }
   // What a still picture can't do: snow outside, lights that twinkle, a fire that breathes.

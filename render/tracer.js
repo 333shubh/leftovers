@@ -74,6 +74,7 @@ void main(){
   vec3 w=vec3(1),sum=vec3(0); bool sharp=true; 
   for(int b=0;b<6;b++){ Hit H; vec3 ps; if(!trace(o,d,1e8,false,H,ps)){ sum+=w*(o.z<-170.?vec3(.022,.036,.075):b>0&&sharp?vec3(.34,.2,.1)*(.35+.65*smoothstep(-.3,.5,d.y+.2)):fill*(d.z>0.?1.:.4)); break; }
     vec4 t0=T(H.i); vec4 m=M[int(t0.w)]; int k=int(m.x); float q=T(H.i+1).w; vec3 c=vec3(mod(q,256.),mod(floor(q/256.),256.),floor(q/65536.))/255.; c*=c; vec3 p=o+d*H.t; vec3 n=normalize(T(H.i+3).xyz*(1.-H.b.x-H.b.y)+T(H.i+4).xyz*H.b.x+T(H.i+5).xyz*H.b.y); vec3 gn=normalize(cross(T(H.i+1).xyz,T(H.i+2).xyz)); if(dot(gn,d)>0.)gn=-gn; if(dot(n,gn)<0.)n=-n;
+    int part=b==0?int(T(H.i+2).w):0; if(mask==2||mask==3){ int q=part-(mask==2?0:3); o_=texelFetch(prev,px,0)+vec4(q==1?1.:0.,q==2?1.:0.,q==3?1.:0.,1); return; } // just the maps
     if(k==10){ if(sharp)sum+=w*emit(m.w,p,c,n,d); if(m.w==4.||b>3)break; if(m.w==2.||m.w==1.||m.w>=5.){ if(m.w!=2.)break; o=p+d*.05; continue; } }
     if(k==16){ // window glass: mostly clear, a little mirror, frost creeping in from the edges
       if(mask==1){ o=p+d*.02; continue; } float U=H.b.x+H.b.y,V=c.r>.5?H.b.y:H.b.x; if(c.r<.5){ float s=U; U=V; V=s; } float e=min(min(U,1.-U),min(V*1.5,1.-V)),fz=smoothstep(.13,-.05,e+(fbm(p*.22)-.44)*.34)*(.3+.7*fbm(p*1.3));
@@ -82,7 +83,7 @@ void main(){
     // cold air between here and there, and the bloom around the streetlamps
     if(sharp&&p.z<-170.&&o.z>-170.){ float t1=(-170.-o.z)/d.z; for(int i=0;i<nL;i++)if(C[i].w<-.5){ vec3 v=L[i].xyz-o; float tc=dot(v,d); if(tc<H.t+3.){ float q=length(v-d*tc); sum+=w*C[i].rgb*(1.5e-4/(1.+q*q*.03)+3.2e-6*exp(-q*.03)); } } if(!(k==10&&m.w==4.)){ float f=1.-exp(-(H.t-t1)*.00017); sum+=w*vec3(.022,.031,.058)*f; w*=1.-f; } }
     if(k==10&&!sharp&&m.w==4.){ sum+=w*vec3(.022,.036,.075); break; }
-    float rough=m.y,f0=m.z; surface(k,m.w,p,n,c,rough,f0); if(k==10){ c=vec3(.02); }
+    float rough=m.y,f0=m.z; if(mask==4&&part>0){ bool own=k==8; c=vec3(own?0.:.7); surface(k,m.w,p,n,c,rough,f0); c=vec3(own?min(.8,lum(c)*1.5+.16):lum(c)); } else surface(k,m.w,p,n,c,rough,f0); if(k==10){ c=vec3(.02); }
     float nv=max(.02,-dot(n,d)); if(k==5)c+=c*pow(1.-nv,3.)*1.3+.03*pow(1.-nv,4.); bool metal=k==9; float fr=metal?1.:f0+(1.-f0)*pow(1.-nv,5.)*(1.-rough)*.9; if(rough>.9&&!metal)fr=0.;
     float al=max(.0004,rough*rough); vec3 diff=metal?vec3(0):c, spec=metal?mix(c,vec3(1),pow(1.-nv,5.)*.6):vec3(1);
     // one lamp, picked by how much it matters from here
@@ -97,7 +98,7 @@ void main(){
 const SHOW = `#version 300 es
 precision highp float; uniform sampler2D prev; uniform float expo; uniform int mask; out vec4 o_;
 vec3 film(vec3 c){ c*=expo; c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c; vec3 a=c*(c+.0245786)-.000090537,b=c*(.983729*c+.4329510)+.238081; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.); }
-void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 t=texelFetch(prev,p,0); vec3 c=t.rgb/t.a; if(mask==1){ o_=vec4(c.r); return; }
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 t=texelFetch(prev,p,0); vec3 c=t.rgb/t.a; if(mask==1){ o_=vec4(c.r); return; } if(mask==2||mask==3){ o_=vec4(c,1); return; }
   // calm what speckle is left, without softening edges
   vec3 s=vec3(0); float w=0.; float n=clamp(260./t.a,0.,1.); for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){ vec4 q=texelFetch(prev,clamp(p+ivec2(x,y),ivec2(0),textureSize(prev,0)-1),0); vec3 v=q.rgb/q.a; float d=length(log(v+.02)-log(c+.02)); float k=exp(-float(x*x+y*y)*.35-d*d/(.004+.05*n)); s+=v*k; w+=k; } c=mix(c,s/w,.85);
   c=film(c); o_=vec4(pow(c,vec3(1./2.2)),1); }`;
@@ -110,7 +111,7 @@ export class Tracer {
     this.P = pg(FS); this.S = pg(SHOW); this.acc = [0, 1].map(() => { const t = this._tex(w, h, null), f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); return { t, f }; }); g.bindVertexArray(g.createVertexArray());
   }
   _tex(w, h, d) { const g = this.g, t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, w, h, 0, g.RGBA, g.FLOAT, d); for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST); for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE); return t; }
-  load(mesh) { const p = this.info = pack(mesh); this.mesh = mesh; this.tri = this._tex(p.tt.w, p.tt.h, p.tt.d); this.bvh = this._tex(p.bt.w, p.bt.h, p.bt.d); return p; }
+  load(mesh, parts) { const p = this.info = pack(mesh, parts); this.mesh = mesh; this.tri = this._tex(p.tt.w, p.tt.h, p.tt.d); this.bvh = this._tex(p.bt.w, p.bt.h, p.bt.d); return p; }
   // mood: how bright each group of lamps is
   mood({ levels = {}, fill = [.03, .022, .014], expo = 1, view, lens = 1.6, focus = 0, flames = 1, mask = 0 }) {
     this.o = { fill, expo, view, lens, focus, flames, mask }; this.n = 0; this.li = this.mesh.lights.map(l => ({ ...l, color: l.color.map(c => c * (levels[l.group] ?? 1)) })).filter(l => Math.max(...l.color) > .01).slice(0, 96); const g = this.g; for (const a of this.acc) { g.bindFramebuffer(g.FRAMEBUFFER, a.f); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); }

@@ -1,9 +1,9 @@
 // Things that turn up in more than one place.
 export const GROUND = 600;
 // Snow on a ledge from x0 to x1: soft puffs with crisp cusps.
-export const lobes = (I, x0, x1, y, h, n, o = {}) => { const p = [], w = (x1 - x0) / n; for (let i = 0; i <= n; i++) p.push(x0 + i * w, y - (i && i < n ? h * (.25 + .2 * Math.sin(i * 3 + x0)) : 0), h / w * (.62 + .22 * Math.sin(i * 2.3 + x0))); I.puffs(p, o); };
+export const lobes = (I, x0, x1, y, h, n, o = {}) => { const p = [], w = (x1 - x0) / n; for (let i = 0; i <= n; i++) p.push(x0 + i * w, y - (i && i < n ? h * (.25 + .2 * Math.sin(i * 3 + x0)) : 0), h / w * (.62 + .22 * Math.sin(i * 2.3 + x0))); I.plain(() => I.puffs(p, o)); };
 // Snow melting over an edge.
-export const drips = (I, x, y, list) => { const p = [x, y, 0]; let q = x; list.forEach(([w, d], i) => { p[p.length - 1] = -d / w; q += w; p.push(q, y, 0); }); I.puffs(p); };
+export const drips = (I, x, y, list) => { const p = [x, y, 0]; let q = x; list.forEach(([w, d], i) => { p[p.length - 1] = -d / w; q += w; p.push(q, y, 0); }); I.plain(() => I.puffs(p)); };
 export const brick = (I, x, y, w = 26, h = 11) => I.rect(x, y, w, h, { w: 1.4 });
 export const sill = (I, x, y, w) => I.poly([x - 8, y, x + w + 8, y, x + w + 5, y + 10, x - 5, y + 10], { close: true, fill: 'paper', w: 1.7 });
 // A window seen from inside. Snow falls past it, always.

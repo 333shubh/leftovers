@@ -109,6 +109,7 @@ export class Sound {
       giggle: () => { for (let i = 0; i < 9; i++) T(620 + (i % 3) * 130 + Math.random() * 60, t + i * .085 + Math.random() * .02, .07, .11, 'triangle', 480); },
       snore: () => { B(t, .7, .2, 160, 3); },
       paper: () => { for (let i = 0; i < 9; i++) B(t + i * .045 + Math.random() * .02, .05, .3, 2600 + Math.random() * 3000, 1.4); },
+      scribble: () => { for (let i = 0; i < 7; i++) B(t + i * .055 + Math.random() * .012, .05, .17 + .06 * (i % 2), (i % 2 ? 1500 : 2300) + Math.random() * 500, 1.2); },
       wind: () => { for (let i = 0; i < 26; i++) T(1500 + i * 30, t + 2.2 * Math.sqrt(i / 26), .025, .1, 'triangle'); },
       count: () => { const v = [196, 185, 174, 165, 147][n] || 200, f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; f.connect(X); for (let i = 0; i < 5; i++) this._tone(f, v * (.97 + i * .02), t + i * .012, .34, .3, 'sawtooth', v * .86); },
       dark: () => { T(62, t, 1.6, .8, 'sine', 28); },

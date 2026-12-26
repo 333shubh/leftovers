@@ -5,15 +5,18 @@ import { COLOR } from './tokens.js';
 import { ROOMS } from './rooms.js';
 import { tidyHat, drawHat } from './props.js';
 import { tidyKeep, coverOf } from './covers.js';
+import { tidyDress, dressed } from './deco.js';
+import { Room, paintRoom, loadPlain } from './scene.js';
+export { dressed };
 
 export const LIMIT = { name: 24, note: 140, secret: 70, letter: 500 };
-export const blank = () => ({ to: '', from: '', note: '', secret: '', letter: '', keep: [null, null, null], mirror: [], hat: null, photos: [null, null, null], voice: null });
+export const blank = () => ({ to: '', from: '', note: '', secret: '', letter: '', keep: [null, null, null], mirror: [], hat: null, photos: [null, null, null], voice: null, dress: null });
 export const ITEMS = { living: ['photos', 'hat'], kitchen: ['note'], hall: ['voice', 'letter'], bed: ['keep'], bath: ['mirror'], kids: ['secret'] };
 export const ALL = Object.values(ITEMS).flat(), roomOf = k => Object.keys(ITEMS).find(r => ITEMS[r].includes(k));
 export const has = (g, k) => { const v = g?.[k]; return Array.isArray(v) ? v.some(Boolean) : !!v; };
 export const count = g => ALL.filter(k => has(g, k)).length;
 // Two people's things in one house: whatever the second one left goes on top. who remembers whose is whose.
-export function layer(under, top) { const g = { ...blank(), to: top.to, from: top.from, who: {} }; for (const k of ALL) { const s = has(top, k) ? top : under; g[k] = s[k]; if (has(s, k)) g.who[k] = s.who?.[k] ?? s.from; } return g; }
+export function layer(under, top) { const g = { ...blank(), to: top.to, from: top.from, who: {} }; for (const k of ALL) { const s = has(top, k) ? top : under; g[k] = s[k]; if (has(s, k)) g.who[k] = s.who?.[k] ?? s.from; } g.dress = top.dress || under.dress; return g; }
 
 // Only ever trust the shape we expect: links can come from anyone.
 const text = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, n) : '';
@@ -23,6 +26,7 @@ export function tidy(o = {}) {
   g.mirror = (Array.isArray(o.mirror) ? o.mirror : []).slice(0, 60).map(s => (Array.isArray(s) ? s : []).slice(0, 400).map(v => Math.min(100, Math.max(0, Math.round(+v) || 0)))).filter(s => s.length > 1 && (n += s.length) < 1600);
   g.photos = [0, 1, 2].map(i => /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]{20,40000}$/.test(o.photos?.[i] || '') ? o.photos[i] : null);
   g.voice = /^data:audio\/(webm|ogg|mp4);base64,[A-Za-z0-9+/=]{40,80000}$/.test(o.voice || '') ? o.voice : null;
+  g.dress = tidyDress(o.dress);
   if (o.who && typeof o.who === 'object') { g.who = {}; for (const k of ALL) if (typeof o.who[k] === 'string') g.who[k] = text(o.who[k], LIMIT.name).trim(); } return g;
 }
 
@@ -77,8 +81,9 @@ function onto(g, im, q, n = 10) {
   const c = canvas(g.canvas.width, g.canvas.height), o = g; g = c.getContext('2d'); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const [u, v, U, V] = [i / n, j / n, (i + 1) / n, (j + 1) / n], P = [[u, v], [U, v], [U, V], [u, V]].map(([a, b]) => [a * W, b * H]), Q = [[u, v], [U, v], [U, V], [u, V]].map(p => at(...p)); tri(P[0], P[1], P[2], Q[0], Q[1], Q[2]); tri(P[0], P[2], P[3], Q[0], Q[2], Q[3]); } o.drawImage(c, 0, 0);
 }
 function corners(keep, era) { // printed once, then kept
-  const C = loadCorner(); if (!C.ok) return null; const sig = JSON.stringify(keep) + keep.map((e, i) => +!!photo(coverOf(e, i))); if (made.sig !== sig) { made.sig = sig; for (const k of ['now', 'then', 'next', 'label']) delete made[k]; } if (made[era]) return made[era];
-  const im = era === 'now' ? C.now : C.lit, [vx, vy, vw, vh] = C.view, W = im.naturalWidth, H = im.naturalHeight, z = W / vw, P = p => [(p[0] - vx) * z, (vy + vh - p[1]) * z], c = canvas(W, H), g = c.getContext('2d'); g.drawImage(im, 0, 0);
+  const C = loadCorner(); if (!C.ok) return null; const dye = Room.dye.bed, sig = JSON.stringify([keep, dye]) + keep.map((e, i) => +!!photo(coverOf(e, i))); if (made.sig !== sig) { made.sig = sig; for (const k of ['now', 'then', 'next', 'label']) delete made[k]; }
+  if (dye && !['nowK', 'litK'].every(m => loadPlain('bed-' + m).ok)) return null; if (made[era]) return made[era];
+  const raw = era === 'now' ? C.now : C.lit, im = dye ? paintRoom(raw, `bed-${era === 'now' ? 'now' : 'lit'}K`, dye) : raw, [vx, vy, vw, vh] = C.view, W = raw.naturalWidth, H = raw.naturalHeight, z = W / vw, P = p => [(p[0] - vx) * z, (vy + vh - p[1]) * z], c = canvas(W, H), g = c.getContext('2d'); g.drawImage(im, 0, 0);
   if (era !== 'now') { g.globalCompositeOperation = 'color'; g.globalAlpha = .34; g.fillStyle = COLOR[era]; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = .55; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
   const mask = canvas(W, H), m = mask.getContext('2d'), hole = (pts, a, b = a) => { const q = pts.map(P), x0 = Math.min(...q.map(p => p[0])) - a * z, x1 = Math.max(...q.map(p => p[0])) + b * z, y0 = Math.min(...q.map(p => p[1])) - a * z, y1 = Math.max(...q.map(p => p[1])) + a * z; for (let i = 0; i < 10; i++) { const d = i * .3 * z; m.globalAlpha = .28; m.beginPath(); m.roundRect(x0 + d, y0 + d, x1 - x0 - 2 * d, y1 - y0 - 2 * d, 3 * z); m.fill(); } };
   const { book, song, disc } = C.art, film = C.art.film.map(p => [...p]), poster = photo(coverOf(keep[1], 1)), cut = poster ? Math.min(1, Math.max(.5, SIZE[1][0] / SIZE[1][1] * poster.naturalHeight / poster.naturalWidth)) : 1; if (cut < 1) for (const [a, b] of [[2, 1], [3, 0]]) film[a] = film[a].map((v, n) => film[b][n] + (v - film[b][n]) * cut); // a short poster gets a short piece of paper
