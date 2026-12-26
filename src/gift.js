@@ -50,7 +50,7 @@ export async function shrink(file) {
 
 // ---------- in the rooms ----------
 // Where each thing sits, measured like the people are: from the middle of the room and up from the floor.
-const FRAMES = [[96.7, 184.2, 36.6, 45], [243.7, 135.2, 39, 44.8], [141.7, 169.2, 25, 30]];
+const FRAMES = [[96.7, 184.2, 36.6, 45], [252.8, 135.3, 40.4, 46.5], [141.7, 169.2, 25, 30]];
 export const PLACE = { photos: [96, 230, 72, 62], hat: [-142, 127, 46, 30], note: [97, 122, 50, 56], letter: [48, 24, 58, 22], voice: [130, 112, 46, 28], keep: [-323, 212, 98, 206], mirror: [-67, 183, 44, 57], secret: [-292, 246, 200, 44] };
 export const spotOf = k => { const [x, y, w, h] = PLACE[k], { cx, floor } = ROOMS[roomOf(k)]; return { x: cx + x, y: floor - y, w, h }; };
 // Pictures from elsewhere are asked for politely, so a saved picture of the house can include them.
