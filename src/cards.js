@@ -1,6 +1,7 @@
 // The cards you write on, and the ones you find.
 import { slim } from './slim.js';
-import { blank, tidy, pack, unpack, shrink, has, count, layer, mirrorArt, bytesOf, ALL, LIMIT } from './gift.js';
+import { putAway, takeOut, isShort } from './house.js';
+import { blank, tidy, pack, unpack, bundle, unbundle, shrink, has, count, layer, mirrorArt, bytesOf, ALL, LIMIT } from './gift.js';
 import { KINDS, look, spotify, coverOf, linkOf, appleOf } from './covers.js';
 import { HATS, plainHat, tidyHat } from './props.js';
 import { head } from './people.js';
@@ -56,7 +57,7 @@ const WRITE = {
     const now = [...gift.mine.photos], msg = p('', 'n'); msg.setAttribute('role', 'status');
     const slots = now.map((_, i) => { const im = el('img', { alt: '' }), t = el('span'), input = el('input', { type: 'file', accept: 'image/*', className: 'sr' }), rm = el('button', { type: 'button', className: 'quiet', textContent: 'Remove' }), draw = () => { im.hidden = rm.hidden = !now[i]; if (now[i]) im.src = now[i]; t.textContent = now[i] ? '' : 'Add a photo'; input.setAttribute('aria-label', `Photo ${i + 1}`); };
       input.onchange = async () => { const f = input.files[0]; if (!f) return; try { now[i] = await shrink(f); msg.textContent = ''; } catch { msg.textContent = 'That file won’t open as a photo. Try a JPG or PNG.'; } input.value = ''; draw(); }; rm.onclick = () => { now[i] = null; draw(); }; draw(); return el('div', { className: 'slot' }, el('label', { className: 'frame' }, im, t, input), rm); });
-    show('wide', h('Hang three photos'), p('They stay on your device and in the link. Nothing is uploaded.'), el('div', { className: 'frames' }, ...slots), msg, finish('photos', 'Hang them up', () => now, [null, null, null]));
+    show('wide', h('Hang three photos'), p('Only you and whoever you send the house to will see them.'), el('div', { className: 'frames' }, ...slots), msg, finish('photos', 'Hang them up', () => now, [null, null, null]));
   },
   hat() {
     let hat = tidyHat(gift.mine.hat) || plainHat(), s = null; const c = el('canvas', { width: 560, height: 500 }), g = c.getContext('2d'), X = 280, Y = 318, R = 128; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'A paper hat on somebody’s head. Draw on it with a mouse or finger.');
@@ -77,7 +78,7 @@ const WRITE = {
       me.ondataavailable = e => bits.push(e.data); me.onstop = async () => { off(); if (gone) return; const b = new Uint8Array(await new Blob(bits).arrayBuffer()), u = `data:${(type || 'audio/webm').split(';')[0]};base64,${btoa(Array.from(b, x => String.fromCharCode(x)).join(''))}`; if (tidy({ voice: u }).voice) { voice = u; msg.textContent = 'Got it.'; } else msg.textContent = b.length < 60 ? 'Nothing was recorded. Try again.' : 'That came out too big to fit in a link. Try a shorter one.'; draw(); };
       me.start(); gift.sound('drop', 6); msg.textContent = `Recording. You have ${SECS} seconds.`; reel.classList.add('on'); id = setTimeout(() => me.state === 'recording' && me.stop(), SECS * 1000); draw();
     };
-    hear.onclick = () => gift.play(bytesOf(voice)).catch(() => { msg.textContent = 'Couldn’t play that back. Record it again.'; }); draw(); gift.quiet(true); show('voice', h('Leave a message after the tone'), p('Up to ten seconds. It travels inside the link. Nothing is uploaded.'), reel, msg, el('div', { className: 'row' }, go, hear), f); gift.closing = () => { gone = true; if (rec?.state === 'recording') rec.stop(); off(); gift.hush(); gift.quiet(false); };
+    hear.onclick = () => gift.play(bytesOf(voice)).catch(() => { msg.textContent = 'Couldn’t play that back. Record it again.'; }); draw(); gift.quiet(true); show('voice', h('Leave a message after the tone'), p('Up to ten seconds. Only whoever you send the house to can play it.'), reel, msg, el('div', { className: 'row' }, go, hear), f); gift.closing = () => { gone = true; if (rec?.state === 'recording') rec.stop(); off(); gift.hush(); gift.quiet(false); };
   },
   mirror() {
     let art = gift.mine.mirror.map(s => [...s]), s = null; const c = el('canvas', { width: 440, height: 570 }), g = c.getContext('2d'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Steamed-up mirror. Draw with a mouse or finger.');
@@ -101,20 +102,31 @@ const READ = {
 export const found = k => { if (gift.theirs && !gift.replying && has(gift.theirs, k) && !gift.found.has(k) && (k !== 'letter' || gift.turned())) { gift.found.add(k); gift.sound('light'); gift.onchange(); } };
 export const write = k => WRITE[k](), read = k => { if (!has(gift.now, k)) return; READ[k](gift.now); found(k); };
 
+const sent = {};
 export function openSend() {
   const g = gift.mine, n = count(g), back = gift.replying, [a, to] = field('Who is it for?', g.to, LIMIT.name, 'Their name'), [b, from] = field('Who is it from?', g.from, LIMIT.name, 'Your name'), keep = () => { gift.mine = tidy({ ...gift.mine, to: to.value, from: from.value }); save(); };
   to.onchange = from.onchange = keep; if (!n) return back ? show('', h('Leave something back'), p('Open any room and leave something in it. Then send the house home, with both your things inside.'), el('div', { className: 'row' }, el('button', { className: 'do', type: 'button', textContent: 'Go in', onclick: () => dlg.close() }))) : show('', h('Make this house for someone'), p('Leave things around the rooms: photos, a note, your voice on the answering machine, a book, a film and a song, and a letter for next year. Then send them the house, and they go looking.'), a, b, el('div', { className: 'row' }, el('button', { className: 'do', type: 'button', textContent: 'Start leaving things', onclick: () => { keep(); dlg.close(); } })));
-  const msg = p('', 'n'), under = () => { if (!back) return null; const u = { ...gift.base }; for (const k of ALL) if (has(gift.mine, k)) { u[k] = blank()[k]; } return u; }, link = async () => { keep(); return location.origin + location.pathname + '#for=' + await pack(...await Promise.all([gift.mine, under()].map(slim))); }; msg.setAttribute('role', 'status');
-  slim(gift.mine); slim(under()); // start squeezing now, so the button is instant
-  const copy = el('button', { className: 'do', type: 'button', textContent: 'Copy the link', onclick: async () => { msg.textContent = 'Packing it up…'; const u = await link(); try { await navigator.clipboard.writeText(u); msg.textContent = u.length > 4000 && has(gift.now, 'voice') ? 'Copied. A voice makes the link long, so some chat apps may cut it. Email works.' : u.length > 1900 ? 'Copied. If a chat app cuts it short, email works.' : 'Copied. Send it to them.'; } catch { const i = el('input', { value: u, readOnly: true }); i.setAttribute('aria-label', 'Link'); msg.replaceChildren('Copy this: ', i); i.select(); } } });
+  const msg = p('', 'n'), under = () => { if (!back) return null; const u = { ...gift.base }; for (const k of ALL) if (has(gift.mine, k)) { u[k] = blank()[k]; } return u; }, link = async () => {
+    keep(); const all = [gift.mine, under()], same = JSON.stringify(all), home = location.origin + location.pathname; if (sent.same === same) return sent.url; // asked twice, saved once
+    try { sent.url = home + await putAway(await bundle(...all)); sent.same = same; return sent.url; } catch { return home + '#for=' + await pack(...await Promise.all(all.map(slim))); }
+  }; msg.setAttribute('role', 'status');
+  const copy = el('button', { className: 'do', type: 'button', textContent: 'Copy the link', onclick: async () => {
+    msg.textContent = 'Packing it up…'; const coming = link(); let ok = true;
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': coming.then(u => new Blob([u], { type: 'text/plain' })) })]); } catch { try { await navigator.clipboard.writeText(await coming); } catch { ok = false; } }
+    const u = await coming; if (ok) msg.textContent = u.length < 200 ? 'Copied. Send it to them.' : 'Copied, but the short link didn’t work just now, so this one is very long. Try again in a minute, or send it by email.'; else { const i = el('input', { value: u, readOnly: true }); i.setAttribute('aria-label', 'Link'); msg.replaceChildren('Copy this: ', i); i.select(); }
+  } });
   const look = el('button', { className: 'quiet', type: 'button', textContent: 'See it the way they will', onclick: async () => { const w = open('', '_blank'), u = await link(); if (w) w.location = u; else location.href = u; } });
-  show('', h(back ? 'Send it back' : 'Send the house'), p(back ? `You’ve left ${n === 1 ? 'one thing' : n + ' things'}. ${g.to ? g.to + ' will' : 'They’ll'} see it in the same house, with everything that was already here.` : n === ALL.length ? 'There’s something in every room.' : `You’ve left ${n} of ${ALL.length} things.`), a, b, el('div', { className: 'row' }, copy, look), msg, /^(localhost|127\.)/.test(location.hostname) ? p('This copy only runs on your computer. Send the link from the online version.', 'warn') : null);
+  show('', h(back ? 'Send it back' : 'Send the house'), p(back ? `You’ve left ${n === 1 ? 'one thing' : n + ' things'}. ${g.to ? g.to + ' will' : 'They’ll'} see it in the same house, with everything that was already here.` : n === ALL.length ? 'There’s something in every room.' : `You’ve left ${n} of ${ALL.length} things.`), a, b, el('div', { className: 'row' }, copy, look), msg, p('Everything is locked before it’s saved. Only the link opens it, for a year.', 'fine'), /^(localhost|127\.)/.test(location.hostname) ? p('This copy only runs on your computer. Send the link from the online version.', 'warn') : null);
 }
 // Same house, your turn. What they left stays where it is.
 export function reply() {
   const t = gift.theirs, old = load(BACK); gift.base = layer(gift.base || blank(), t); gift.replying = true; gift.mine = old.re === gift.re ? tidy(old) : { ...blank(), to: t.from, from: t.to }; save(); openSend();
 }
-export async function arrive() { const m = /^#for=(.+)$/.exec(location.hash); if (!m) return; try { const { top, under } = await unpack(m[1]); if (count(top)) { gift.theirs = top; gift.base = under; gift.back = !!under; gift.re = m[1].slice(-32); gift.found = new Set(); } } catch { gift.broken = true; } refresh(); }
+export async function arrive() {
+  const h = location.hash, long = /^#for=(.+)$/.exec(h); if (h.length < 6) return;
+  try { if (!long && !isShort(h)) throw Error('cut'); const { top, under } = long ? await unpack(long[1]) : await unbundle(await takeOut(h)); if (count(top)) { gift.theirs = top; gift.base = under; gift.back = !!under; gift.re = h.slice(-32); gift.found = new Set(); } }
+  catch (e) { gift.broken = long || e.message === 'cut' || e.name === 'OperationError' ? 'Part of that link is missing, so here’s an empty house. Knock.' : e.message === 'gone' ? 'Nothing is saved at that link any more, so here’s an empty house. Knock.' : 'Their things didn’t load. Refresh to try again.'; } refresh();
+}
 // A picture of the house, to post or print.
 export function openPicture(make) {
   const im = el('img', { alt: 'A drawing of the house, with your light over it', className: 'print' }), go = el('a', { className: 'do', textContent: 'Save picture', download: 'leftovers.png' }), row = el('div', { className: 'row' }, go, el('button', { className: 'quiet', type: 'button', textContent: 'Print', onclick: () => print() })); show('picture', h('Your house'), im, row);
