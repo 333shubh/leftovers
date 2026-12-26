@@ -10,6 +10,7 @@ A house in the quiet days between Christmas and New Year. Live at https://leftov
 - `src/acts.js` is the small thing to put right in each room, and what it changes next year.
 - `src/covers.js` finds books, films and songs as you type (Open Library, Apple, Wikipedia, Spotify). Only ids are kept.
 - `src/gift.js` and `src/cards.js` are the things you leave for someone, and what they leave back. They travel inside the link, after the `#`, so nothing is stored on a server.
+- `src/slim.js` shrinks photos, drawings and voices when a link is copied, so the link stays as short as it can.
 - `src/tokens.js` holds every colour, size and timing. The site and the design system both read it.
 
 To jump around while reviewing: `/?at=street`, `/?at=living` (or any room), `/?at=midnight`, `/?at=next`.

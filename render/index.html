@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Leftovers: room renderer</title><style>body{margin:0;background:#111;color:#fff;font:16px system-ui}canvas{width:100%;display:block}</style><p id="p" style="padding:8px 16px;margin:0">Loading</p>
+<script type="module">
+import { Tracer } from './tracer.js'; import { build, project } from './sets.js';
+const q = new URLSearchParams(location.search), log = t => { p.textContent = t; }, W = +(q.get('w') || 1200), view = q.get('view')?.split(',').map(Number) || [-390, -28, 780, 312], H = Math.round(W * view[3] / view[2]), save = q.get('save'), info = {}; let state = 'done';
+const post = (n, body) => fetch(`/bake?name=${n}`, { method: 'POST', body }), r1 = v => +v.toFixed(1);
+try {
+  const t0 = performance.now(), T = new Tracer(W, H); document.body.append(T.canvas); info.gpu = T.g.getParameter(T.g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL).slice(7, 45);
+  for (const name of (q.get('room') || 'living').split(',')) for (const mood of (q.get('mood') || 'now').split(',')) {
+    const a = performance.now(), s = build(name, mood.startsWith('lit'), mood.endsWith('K')), i = T.load(s.mesh); T.mood({ view, ...s.moods[mood.slice(0, 3)] }); const b = performance.now();
+    await T.run(+(q.get('spp') || 64), n => log(`${name} ${mood}: ${n} rays per pixel, ${((performance.now() - b) / 1000).toFixed(0)} s`)); info[`${name}-${mood}`] = `${i.n} triangles, ${T.li.length} lamps of ${s.mesh.lights.length}, setup ${((b - a) / 1000).toFixed(1)} s, render ${((performance.now() - b) / 1000).toFixed(1)} s`;
+    if (!save) continue; await post(`${name}-${mood}.webp`, await new Promise(r => T.canvas.toBlob(r, 'image/webp', .88)));
+    if (mood === 'lit') { // where you can see out, so the falling snow stays behind the curtains
+      T.mood({ view, ...s.moods[mood], lens: 0, mask: 1 }); await T.run(24); const c = document.createElement('canvas'); c.width = W / 2; c.height = H / 2; c.getContext('2d').drawImage(T.canvas, 0, 0, c.width, c.height); await post(`${name}-out.webp`, await new Promise(r => c.toBlob(r, 'image/webp', .8))); }
+    if (mood === 'nowK') await post(`${name}K.json`, JSON.stringify({ view, art: s.art }, (k, v) => typeof v === 'number' ? r1(v) : v));
+    if (mood === 'now') { const w = s.win && [project(s.win[0], s.win[2], -147), project(s.win[1], s.win[3], -147)]; await post(`${name}.json`, JSON.stringify({ win: w && [w[0][0], w[0][1], w[1][0] - w[0][0], w[1][1] - w[0][1]].map(r1), glows: s.mesh.glows.map(([x, y, z, k]) => { const c = project(x, y, z); return [r1(c[0]), r1(c[1]), k]; }) })); }
+  }
+  info.total = ((performance.now() - t0) / 1000).toFixed(0) + ' s';
+} catch (e) { state = 'error ' + e.stack; log(e.message); }
+if (q.get('tell')) fetch('/done', { method: 'POST', body: state + ' ' + JSON.stringify(info, null, 1) });
+</script>
