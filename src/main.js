@@ -1,16 +1,18 @@
 import { COLOR, LIGHT, SNOW, GOODBYE as G, FLY, MIDNIGHT as M, SECOND_LOOK as S2, clamp, lerp, ramp, easeInOut, easeOut } from './tokens.js';
 import { Ink, noise } from './ink.js';
 import { Scene, Room, loadRoom, lightPath } from './scene.js';
-import { streetBack, streetLive, STREET, WINDOWS, DOORWAY, CLOCK, NEXTDOOR, NEIGHBOURS, curtain, curtained, leaves, streetDoor } from './street.js';
+import { streetBack, streetLive, STREET, WINDOWS, DOORWAY, CLOCK, NEXTDOOR, NEIGHBOURS, curtain, curtained, leaves, streetDoor, partAt, partMask, partSpot } from './street.js';
 import { ROOMS, STAGE, HAT, TOLD, town, romp } from './rooms.js';
 import { clockFace, paperHat } from './props.js';
 import { Sound } from './sound.js';
 import { Outdoors, wind } from './outdoors.js';
 import { gift, TAGS, write, read, openSend, openPicture, reply, another, arrive, busy, found } from './cards.js';
-import { ITEMS, ALL, has, count, spotOf, record, ready, paint as paintGift, mark } from './gift.js';
+import { ITEMS, ALL, has, count, dressed, spotOf, record, ready, paint as paintGift, mark } from './gift.js';
 import { clipOf } from './covers.js';
 import { ACTS, drawAct, later } from './acts.js';
 import { NOTICED } from './people.js';
+import { decorate, shine } from './deco.js';
+import { dressing } from './dressing.js';
 import { Sky, Embers, sparkler, trail } from './sparks.js';
 
 const $ = id => document.getElementById(id), cv = $('stage'), paper = cv.getContext('2d', { alpha: false });
@@ -30,21 +32,23 @@ let out, W, H, D, V, T = 0, last = 0, shake = 0, street, near = null, room = nul
 // ---------- cameras ----------
 function resize() {
   W = innerWidth; H = innerHeight; D = Math.min(devicePixelRatio || 1, 2);
-  const tall = W < H, top = tall ? H * .2 : 84, foot = tall ? 118 : 80, v = Math.min((H - top - foot) / 632, tall ? W / 640 : (W - 330) / 1000);
-  V = { v, x: W / 2 - 500 * v, y: tall ? top + (H - top - foot - 632 * v) * .4 + 22 * v : top + 18 * v, tall };
-  cv.width = W * D; cv.height = H * D;
-  const s = clamp(v * D, 1, 3.2); if (!street || Math.abs(street.scale - s) > .05) street = new Scene({ box: STREET, scale: s, back: streetBack, live: streetLive });
+  layout(); cv.width = W * D; cv.height = H * D;
+  const s = clamp(V.v * D, 1, 3.2); if (!street || Math.abs(street.scale - s) > .05) street = new Scene({ box: STREET, scale: s, back: streetBack, live: streetLive });
   if (!out || Math.abs(out.scale - s) > .05) out = Object.assign(new Outdoors(s, calm), { jolt: [0, 0] }); sky.size(W, H); for (const k in nears) delete nears[k];
-  if (room) room = openRoom(room.k); place();
+  if (room) room = openRoom(room.k); if (dress.lift) layout(dress.lift); place();
+}
+function layout(up = 0) { // up: the house moves over to make room for the crayons
+  const tall = W < H, top = tall ? H * .2 : 84, foot = lerp(tall ? 118 : 80, dress.height() + 14, up), v = Math.min((H - top - foot) / 632, tall ? W / 640 : (W - 330) / 1000);
+  V = { v, x: W / 2 - 500 * v, y: tall ? top + (H - top - foot - 632 * v) * .4 + 22 * v : top + 18 * v, tall };
 }
 const nears = {};
 const cam = v => g.setTransform(D * v.v, 0, 0, D * v.v, D * v.x, D * v.y);
 const flat = () => g.setTransform(D, 0, 0, D, 0, 0);
 const wide = k => k === 'bed' ? 690 : 580; // how far you can look around
 function roomCam(k) { // fills the screen by height; on narrow screens the view follows your light
-  const v = Math.max(H / 306, W / STAGE.w), { cx, floor } = ROOMS[k], spare = Math.max(0, wide(k) - W / v) / 2;
+  const h = H - dress.lift * dress.height(), v = Math.max(h / 306, W / STAGE.w), { cx, floor } = ROOMS[k], spare = Math.max(0, wide(k) - W / v) / 2;
   if (room && S.phase === 'room') room.pan = lerp(room.pan ?? 0, clamp((light.x / W - .5) * 2.6, -1, 1), .05); const pan = room?.pan ?? 0;
-  return { v, x: W / 2 - (cx + pan * spare) * v, y: H - (floor + 26) * v };
+  return { v, x: W / 2 - (cx + pan * spare) * v, y: h - (floor + 26) * v };
 }
 const openRoom = k => ({ k, pan: room?.pan, scene: new Room(k, clamp(Math.max(H / 306, W / STAGE.w) * D, 1.5, 2.3)) });
 const spot = k => k === 'hall' ? DOORWAY : NEIGHBOURS[k] || WINDOWS[k];
@@ -63,20 +67,38 @@ const hint = t => { if ($('hint').textContent !== t) $('hint').textContent = t; 
 const go = (p, back = 0) => { S.phase = p; S.at = T - back; S.fired = new Set(); ui(); };
 const once = (k, when, fn) => { if (T - S.at >= when && !S.fired.has(k)) { S.fired.add(k); fn(); } };
 function ui() {
-  const p = S.phase; document.body.dataset.phase = p;
-  $('knock').hidden = p !== 'party'; $('spots').hidden = $('clock').hidden = p !== 'street'; $('back').hidden = p !== 'room'; $('again').hidden = $('picture').hidden = p !== 'street'; $('skip').hidden = p !== 'midnight';
-  $('hat').hidden = !(p === 'room' && room?.k === 'living' && !S.hat); $('sofa').hidden = !(p === 'room' && room?.k === 'living');
+  const p = S.phase, on = dress.on; document.body.dataset.phase = p; document.body.classList.toggle('dressing', on);
+  $('knock').hidden = p !== 'party'; $('spots').hidden = $('clock').hidden = p !== 'street' || on; $('back').hidden = p !== 'room' || on; $('again').hidden = $('picture').hidden = p !== 'street' || on; $('skip').hidden = p !== 'midnight';
+  $('hat').hidden = on || !(p === 'room' && room?.k === 'living' && !S.hat); $('sofa').hidden = on || !(p === 'room' && room?.k === 'living');
   $('clock').firstElementChild.textContent = !S.turned ? 'Wind the clock on to midnight, New Year’s Eve' : S.era === 'next' ? 'Turn the clock back to last night' : 'Turn the clock on to next year';
-  const n = S.done.size, tip = giftUi(), a = p === 'room' && ACTS[room.k], did = a && S.done.has(room.k); $('act').hidden = !a || did || room.k === 'living'; if (a) $('act').firstElementChild.textContent = a.did || '';
-  hint(tip ?? (p === 'party' ? 'It’s loud in there. Knock.' : a ? (did ? (S.turned && S.era === 'next' ? a.next : a.after) : a.before)
+  const n = S.done.size, tip = giftUi(), a = p === 'room' && ACTS[room.k], did = a && S.done.has(room.k); $('act').hidden = on || !a || did || room.k === 'living'; if (a) $('act').firstElementChild.textContent = a.did || '';
+  $('dress').hidden = on || !gift.own || (p !== 'street' && p !== 'room'); hint(on ? '' : tip ?? (p === 'party' ? 'It’s loud in there. Knock.' : a ? (did ? (S.turned && S.era === 'next' ? a.next : a.after) : a.before)
     : p !== 'street' ? '' : S.turned ? (S.era === 'next' ? (n ? `Next year. You changed ${n === 1 ? 'one thing' : n + ' things'}. Go and see.` : 'Next year. Open a window, or turn the clock back.') : 'Last night. Open a window, or turn the clock on.')
     : n > 2 || S.visited.size > 3 ? 'Whatever you put right tonight shows up next year. Wind the clock.' : n ? 'It’ll still be there next year. Try another window.' : 'Everyone’s gone. Open a window.'));
 }
 
 // ---------- things people leave for each other ----------
-Room.extra = (c, k, era, t) => { if (era === 'next' && S.done.has(k)) later(c, k, t); paintGift(c, k, gift.now, era, t, { turned: S.turned && S.era === 'next', fresh: !gift.own && has(gift.theirs, 'voice') && !gift.found.has('voice') }); };
-gift.sound = (k, n) => { snd.start(); snd.play(k, n); }; gift.turned = () => S.turned; gift.onchange = () => { out.hat = gift.now.hat; S.tried = null; ui(); };
+Room.extra = (c, k, era, t) => { if (era === 'next' && S.done.has(k)) later(c, k, t); paintGift(c, k, gift.now, era, t, { turned: S.turned && S.era === 'next', fresh: !gift.own && has(gift.theirs, 'voice') && !gift.found.has('voice') }); decorate(c, k, gift.now.dress?.deco[k], calm ? 0 : t, 2.4); };
+gift.sound = (k, n) => { snd.start(); snd.play(k, n); }; gift.turned = () => S.turned; gift.onchange = () => { out.hat = gift.now.hat; S.tried = null; dye(); ui(); };
 gift.quiet = v => { snd.quiet = v; }; gift.hush = () => snd.stopTape(); gift.play = async b => { record.tape = true; try { await snd.tape(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); } finally { record.tape = false; } };
+// ---------- colouring in and putting things up ----------
+const still = document.createElement('canvas'), lit = {}; let worn = '{}';
+// Everything that draws the house asks these two what colour it is.
+function dye() { const p = gift.now.dress?.paint || {}, s = JSON.stringify(p.street || {}); Room.dye = p; if (s === worn) return; worn = s; Ink.dye = p.street || {}; street?.stale(); near?.stale(); for (const k in nears) delete nears[k]; }
+const hung = place => gift.now.dress?.deco[place || 'street'];
+const dress = dressing({
+  at: (x, y) => toWorld(S.phase === 'room' ? roomCam(room.k) : V, x, y), middle: () => toWorld(S.phase === 'room' ? roomCam(room.k) : V, W / 2, H * .4), scale: () => S.phase === 'room' ? 2.4 : street.scale, say: t => say(t), sound: (k, n) => { snd.start(); snd.play(k, n); }, changed: () => ui(),
+  pick: (x, y) => { if (S.phase === 'room') return room.scene.partAt(x, y); const t = out.hit(x, y); return typeof t === 'number' ? 'tree' + t : partAt(x, y); },
+  spotOf: (place, k) => place !== 'street' ? null : k === 'tree0' ? [122, 380] : k === 'tree1' ? [886, 390] : partSpot(k),
+  snapshot: at => { if (calm) return; const v = S.phase === 'room' ? roomCam(room.k) : V, [x, y] = at ? toScreen(v, ...at) : [W / 2, H / 2]; still.width = cv.width; still.height = cv.height; still.getContext('2d').drawImage(cv, 0, 0); S.pour = { x, y, at: T }; },
+});
+dress.closed = () => { mouse.pts = []; if (S.kb) $('dress').focus({ preventScroll: true }); };
+$('dress').onclick = () => { snd.start(); snd.play('paper'); S.hover = null; S.lookAt = -1; dress.open(S.phase === 'room' ? room.k : 'street'); if (S.kb) $('box').firstChild.focus(); };
+// The colour soaks outwards from where you put it: what was there before is peeled back in a growing circle.
+function pour() { const p = S.pour; if (!p) return; const u = (T - p.at) / .8; if (u >= 1) return S.pour = null; const far = Math.hypot(Math.max(p.x, W - p.x), Math.max(p.y, H - p.y)); g.save(); flat(); lightPath(g, p.x, p.y, Math.max(1, u ** 1.7 * far), T * 3, 2.4); g.rect(0, 0, W, H); g.clip('evenodd'); g.drawImage(still, 0, 0, W, H); g.restore(); }
+// A faint wash over whatever you're about to colour.
+function preview(place) { const k = dress.hover; if (!k || dress.held || k.startsWith('tree')) return; const c = dress.tool === 'rubber' ? '#ffffff' : dress.colour, id = place + k + c; if (lit.id !== id) { lit.id = id; lit.c = place === 'street' ? partMask(k, c) : room.scene.partMask(k, c); if (!lit.c) lit.id = null; } if (!lit.c) return; const b = place === 'street' ? STREET : room.scene.box; g.globalAlpha = .3 + .06 * Math.sin(T * 5); g.drawImage(lit.c, b.x, b.y, b.w, b.h); g.globalAlpha = 1; return true; }
+
 $('send').onclick = () => gift.own ? openSend() : reply(); $('fresh').onclick = another;
 gift.begin = () => { Object.assign(S, { lit: true, ...EVENING() }); town.left = town.right = false; go('street'); say('An empty house. Open a window and leave something in it.'); $('send').focus({ preventScroll: true }); };
 // Just words, next to the thing they're about. Two at most in a room.
@@ -84,12 +106,13 @@ const slots = [0, 1].map(i => { const tag = $('tags').appendChild(Object.assign(
 // Where the words sit, measured from the middle of the room and up from the floor. The second pair is for when something's there.
 const WORDS = { photos: [172, 160], hat: [-119, 142, -119, 158], note: [122, 132, 122, 56], letter: [77, 34], voice: [153, 124], keep: [-272, 188, -291, 130], mirror: [-45, 112], secret: [-192, 222, -192, 192] };
 function giftUi() {
-  const p = S.phase, keys = p === 'room' && ITEMS[room?.k] || [], th = gift.theirs, own = gift.own, n = count(gift.own ? gift.mine : th), left = gift.left.length, send = $('send');
-  send.hidden = p !== 'street' || (!own && !gift.found.size); send.textContent = !own ? 'Leave something back' : gift.replying ? (n ? 'Send it back' : 'Leave something back') : n ? 'Send the house' : 'Make it for someone'; $('fresh').hidden = p !== 'street' || !th || !(gift.replying || gift.found.size || S.visited.size);
+  const p = S.phase, keys = p === 'room' && !dress.on && ITEMS[room?.k] || [], th = gift.theirs, own = gift.own, n = count(gift.own ? gift.mine : th), left = gift.left.length, send = $('send');
+  send.hidden = dress.on || p !== 'street' || (!own && !gift.found.size && n > 0); send.textContent = !own ? 'Leave something back' : gift.replying ? (gift.any ? 'Send it back' : 'Leave something back') : gift.any ? 'Send the house' : 'Make it for someone'; $('fresh').hidden = dress.on || p !== 'street' || (th ? !(gift.replying || gift.found.size || S.visited.size) : !gift.any); $('fresh').textContent = th ? 'Make one for someone' : 'Start fresh';
   slots.forEach((o, i) => { const k = o.key = keys[i], here = k && has(gift.now, k) && (own || k !== 'secret' || !has(th, k) || gift.found.has(k)); o.thing.hidden = !here; o.tag.hidden = !(k && (own || here)); if (k) o.tag.textContent = own ? TAGS[k][+has(gift.mine, k)] : k === 'letter' && !S.turned ? 'Sealed until next year' : k === 'voice' ? 'Play the message' : 'Look closer'; });
   const song = room?.k === 'bed' && p === 'room' && has(gift.now, 'keep') && gift.now.keep[2]; $('record').hidden = !song; if (song) $('record').firstElementChild.textContent = S.stopped ? 'Play the record' : 'Stop the record';
-  if (p === 'party' && th) return `${th.from || 'Someone'} left ${n === 1 ? 'something' : n + ' things'} ${gift.back ? 'back' : 'in here'}${th.to ? ` for you, ${th.to}` : ' for you'}. Knock.`; if (p === 'party' && gift.broken) return gift.broken; if (p !== 'street') return null;
+  if (p === 'party' && th && !n) return `${th.from || 'Someone'} did the house up${th.to ? ` for you, ${th.to}` : ' for you'}. Knock.`; if (p === 'party' && th) return `${th.from || 'Someone'} left ${n === 1 ? 'something' : n + ' things'} ${gift.back ? 'back' : 'in here'}${th.to ? ` for you, ${th.to}` : ' for you'}. Knock.`; if (p === 'party' && gift.broken) return gift.broken; if (p !== 'street') return null;
   if (own) return gift.replying ? (n ? 'It’s in the house. Send it back when you’re done.' : 'Your turn. Open a room and leave something in it.') : null;
+  if (!n) return `${th.from || 'Someone'} did the house up for you. Have a look round.`;
   return !left ? `That’s everything${th.from ? ` from ${th.from}` : ''}.` : left === 1 && gift.left[0] === 'letter' && !S.turned ? 'One left, and it’s for next year. Wind the clock.' : `${left} ${left === 1 ? 'thing' : 'things'} left to find. Look for the envelopes.`;
 }
 function placeGift(R) {
@@ -105,9 +128,9 @@ function spin(R) {
 $('record').onclick = () => { S.stopped = !S.stopped; S.tried = null; snd.start(); snd.play('latch'); say(S.stopped ? 'The record stops.' : 'The record starts.'); ui(); };
 // ---------- a picture to keep ----------
 async function picture() {
-  await ready(gift.now); await Promise.race([Promise.all(Object.keys(ROOMS).map(k => loadRoom(k).ready)), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+  await ready(gift.now); await Promise.race([Promise.all(Object.keys(ROOMS).map(k => Promise.all([loadRoom(k).ready, Room.dye[k] && new Room(k, 1).painted()]))), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
   const c = document.createElement('canvas'), p = c.getContext('2d'), w = c.width = 1080, s = 1.46, hx = 540 - 500 * s, hy = 112; c.height = 1350; p.lineCap = p.lineJoin = 'round'; p.fillStyle = COLOR.paper; p.fillRect(0, 0, w, 1350);
-  const big = new Scene({ box: STREET, scale: 1.7, back: streetBack, live: streetLive }), house = (era, hrs) => { big.paint(p, era, T, { look: 0, id: 0 }); if (era === 'now') clockFace(new Ink(p), CLOCK.x, CLOCK.y, CLOCK.r, hrs); out.trees(p, era); out.air(p, era); };
+  const big = new Scene({ box: STREET, scale: 1.7, back: streetBack, live: streetLive }), house = (era, hrs) => { big.paint(p, era, T, { look: 0, id: 0 }); if (era === 'now') clockFace(new Ink(p), CLOCK.x, CLOCK.y, CLOCK.r, hrs); out.trees(p, era); out.air(p, era); decorate(p, 'street', hung(), T, 1.7); };
   p.save(); p.beginPath(); p.rect(0, 0, w, 990); p.clip(); p.setTransform(s, 0, 0, s, hx, hy); house('now', S.hours); p.save(); lightPath(p, 471, 318, 150, 2.2, 2); p.clip(); p.fillStyle = COLOR[S.era]; p.fillRect(0, -100, 1000, 800); house(S.era); p.restore(); p.restore();
   p.strokeStyle = COLOR.ink; p.fillStyle = COLOR.paper; p.lineWidth = 2.4; for (const f of flakes) { const x = f.x * w, y = f.y * 980, q = lerp(3, 7, f.z); p.beginPath(); p.ellipse(x, y, q, q * .92, .4, 0, 7); p.fill(); p.stroke(); }
   // three of your rooms, with whatever you left in them
@@ -145,11 +168,12 @@ function notice(dt, R, lx, ly, mag, wx, wy) {
 const marks = () => { cam(V); for (const k in ITEMS) { const all = ITEMS[k].filter(i => has(gift.now, i)); if (all.length) mark(g, spot(k), k, calm ? 0 : T, gift.own ? all.some(i => has(gift.mine, i)) : all.some(i => gift.left.includes(i))); } };
 
 // ---------- input ----------
-const aim = (e, lift) => { light.tx = e.clientX; light.ty = e.clientY - (e.pointerType === 'touch' && lift ? 64 : 0); };
+const aim = (e, lift) => { if (dress.on) lift = false; light.tx = e.clientX; light.ty = e.clientY - (e.pointerType === 'touch' && lift ? 64 : 0); };
 const aimAt = k => { const o = spot(k); [light.tx, light.ty] = toScreen(V, o.x + o.w / 2, o.y + o.h / 2); };
 const track = e => { mouse.on = e.pointerType === 'mouse'; mouse.ui = busy() || !!e.target.closest?.('.ui'); };
-addEventListener('pointermove', e => { track(e); if (!busy()) aim(e, S.phase === 'room'); }); document.documentElement.addEventListener('pointerleave', () => mouse.on = false);
-addEventListener('pointerdown', e => { track(e); aim(e, S.phase === 'room'); if (e.target !== cv) return; // loose clicks still do something
+addEventListener('pointermove', e => { track(e); if (dress.on) { if (e.target === cv || dress.held) dress.move(e); else { dress.seen = false; dress.hover = null; } } if (!busy()) aim(e, S.phase === 'room'); }); document.documentElement.addEventListener('pointerleave', () => mouse.on = false);
+addEventListener('pointerup', () => dress.on && dress.up()); addEventListener('pointercancel', () => dress.on && dress.up(true));
+addEventListener('pointerdown', e => { track(e); if (dress.on) { if (e.pointerType !== 'touch') aim(e); return e.target === cv && dress.down(e); } aim(e, S.phase === 'room'); if (e.target !== cv) return; // loose clicks still do something
   const p = S.phase; if (p === 'midnight') { const t = T - S.at; if (t > M.show && t < M.dawn) sky.launch(e.clientX, Math.min(e.clientY, H * .7), 100, .6); return; }
   if (p === 'street') { const h = out.hit(...toWorld(V, e.clientX, e.clientY)); if (h === 'bird') { out.scare(); snd.play('flap'); } else if (h !== null) { out.shake(h); snd.play('thud'); } }
   if (S.lit) { embers.add(e.clientX, e.clientY, 9, 210, COLOR[S.era]); snd.play('crackle'); } });
@@ -169,7 +193,7 @@ function enter(k) {
   go('fly'); S.dir = 1; say(`${ROOMS[k].name}. ${NEIGHBOURS[k] ? 'They’re on their own tonight, and the cat got here before you.' : 'It’s empty tonight, apart from the cat.'} Your light shows ${S.era === 'next' ? 'next year' : 'last night'}: ${TOLD[k][S.era === 'next' ? town[k] ? 2 : 1 : 0]}`); $('back').focus?.({ preventScroll: true });
 }
 function leave() { if (S.phase === 'midnight') return $('skip').click(); if (S.phase !== 'room') return; snd.stopRecord(); snd.stopTape(); S.tried = null; S.stopped = false; snd.play('whoosh'); go('fly'); S.dir = -1; S.lookAt = -1; }
-$('back').onclick = leave; addEventListener('keydown', e => { if (busy()) return; if (e.key === 'Escape') leave(); if (e.key === 'm' || e.key === 'M') $('mute').click(); });
+$('back').onclick = leave; addEventListener('keydown', e => { if (busy() || dress.key(e)) return; if (e.key === 'Escape') leave(); if (e.key === 'm' || e.key === 'M') $('mute').click(); });
 $('sofa').onclick = $('sofa').onfocus = e => { if (e.type === 'click' || e.target.matches(':focus-visible')) [light.tx, light.ty] = toScreen(roomCam('living'), UNCLE.x, UNCLE.y); };
 $('hat').onclick = () => { S.hat = 1; S.done.add('living'); S.hatAt = T; snd.play('paper'); say('You smooth out the paper hat and leave it on the arm of the sofa.'); ui(); };
 $('clock').onclick = () => {
@@ -201,17 +225,17 @@ const wash = c => { flat(); g.fillStyle = c; g.fillRect(0, 0, W, H); };
 function title(a = 1) {
   if (a <= 0) return; flat(); g.save(); g.textBaseline = 'alphabetic'; const next = S.turned && S.era === 'next', say = (s, x, y, z, al, w = 500, k = 1) => { g.globalAlpha = a * k; g.fillStyle = COLOR.ink; g.font = `${w} ${z}px ${FONT}`; g.letterSpacing = `${-z * (w > 600 ? .025 : .008)}px`; g.textAlign = al; g.fillText(s, x, y); }, on = v => v ? 1 : .55;
   if (V.tall) { const z = Math.min(68, W * .155), y = Math.max(104, V.y - 40 * V.v - 58); say('Leftovers', W / 2, y, z, 'center', 700); say('It’s all over.', W / 2, y + 32, 16, 'center', 500, on(!next)); say('It all comes back, a little different.', W / 2, y + 55, 16, 'center', 500, on(next)); }
-  else { const z = clamp(W / 84, 15, 19), y = V.y + 330 * V.v, gap = 30 * V.v + 22; say('Leftovers', W / 2, 60, 56, 'center', 700); say('It’s all over.', V.x + 8 * V.v - gap, y, z, 'right', 500, on(!next)); const x = V.x + 992 * V.v + gap; say('It all comes back,', x, y, z, 'left', 500, on(next)); say('a little different.', x, y + z * 1.4, z, 'left', 500, on(next)); }
+  else { const z = clamp(W / 84, 15, 19), y = V.y + 330 * V.v, gap = 30 * V.v + 22; say('Leftovers', W / 2, 60, 56, 'center', 700); g.font = `500 ${z}px ${FONT}`; g.letterSpacing = '0px'; const a = V.x + 8 * V.v - gap, x = Math.min(V.x + 992 * V.v + gap, W - 18 - g.measureText('It all comes back,').width); say('It’s all over.', Math.max(a, 18 + g.measureText('It’s all over.').width), y, z, 'right', 500, on(!next)); say('It all comes back,', x, y, z, 'left', 500, on(next)); say('a little different.', x, y + z * 1.4, z, 'left', 500, on(next)); }
   g.restore();
 }
 const lookX = (x, y) => { const [a] = toWorld(V, light.x, light.y); return clamp((a - x) / 200, -1, 1); };
 // Tonight's street: a cached drawing, with whatever is moving drawn on top.
 function tonight({ part = {}, door = 0 } = {}) {
   cam(V); const look = Math.round(lookX(500) * 4) / 4; street.paint(g, 'now', calm ? 0 : T, { look, id: look }); const I = new Ink(g);
-  for (const k in part) if (part[k] > .02) curtained(I, k, part[k], clamp((part[k] - .22) * .55)); if (door) streetDoor(I, door); clockFace(I, CLOCK.x, CLOCK.y, CLOCK.r, S.hours); out.trees(g, 'now'); out.air(g, 'now');
+  for (const k in part) if (part[k] > .02) curtained(I, k, part[k], clamp((part[k] - .22) * .55)); if (door) streetDoor(I, door); clockFace(I, CLOCK.x, CLOCK.y, CLOCK.r, S.hours); out.trees(g, 'now'); out.air(g, 'now'); decorate(g, 'street', hung(), calm ? 0 : T, street.scale);
 }
 // The same street in another year.
-function elsewhen(era) { wash(COLOR[era]); cam(V); street.paint(g, era, calm ? 0 : T); out.trees(g, era); out.air(g, era); }
+function elsewhen(era) { wash(COLOR[era]); cam(V); street.paint(g, era, calm ? 0 : T); out.trees(g, era); out.air(g, era); decorate(g, 'street', hung(), calm ? 0 : T, street.scale); }
 function doorway(era, open) { const d = DOORWAY; g.save(); cam(V); g.beginPath(); g.rect(d.x - 14, d.y - 8, d.w + 28, d.h + 16); g.clip(); street.paint(g, era, calm ? 0 : T); if (open < .9) { g.fillStyle = COLOR[era]; streetDoor(new Ink(g), open, era, true); } g.restore(); }
 // A window lit up in colour, showing the people inside.
 function litWindow(k, era, t = calm ? 0 : T) { const o = WINDOWS[k], m = 9; g.save(); g.beginPath(); g.rect(o.x - 1, o.y - 1, o.w + 2, o.h + 2); g.clip(); street.paint(g, era, t); g.restore(); }
@@ -258,7 +282,7 @@ function goodbye(dt) {
 }
 
 function streetPhase(dt) {
-  follow(dt); S.part ??= {}; for (const k in ROOMS) if (k !== 'hall') S.part[k] = lerp(S.part[k] ?? 0, S.hover === k ? .55 : S.visited.has(k) ? .2 : 0, .14);
+  follow(dt); if (dress.on) { tonight({ part: S.part, door: 0 }); if (preview('street')) { out.trees(g, 'now'); out.air(g, 'now'); decorate(g, 'street', hung(), calm ? 0 : T, street.scale); } light.r = lerp(light.r, 0, .2); if (light.r > 3) glow(light.x, light.y, light.r, () => elsewhen(S.era)); title(); snow(); return snd.mix({ now: .6, dream: .7, key: S.era === 'next' ? 2 : 0 }); } S.part ??= {}; for (const k in ROOMS) if (k !== 'hall') S.part[k] = lerp(S.part[k] ?? 0, S.hover === k ? .55 : S.visited.has(k) ? .2 : 0, .14);
   if (!S.turned) S.hours = (S.visited.size > 1 || S.seen.then) && T % 3 < .4 ? 1.2 + Math.sin(T * 50) * .04 : 1.2;
   tonight({ part: S.part, door: S.hover === 'hall' ? .14 : 0 }); out.walkers(g);
   light.r = lerp(light.r, LIGHT.street * V.v * (S.hover ? 1.12 : 1), .12);
@@ -279,7 +303,7 @@ function flyPhase() {
     if (S.dir > 0) { once('latch', len * FLY.sash[0], () => snd.play('latch')); once('go', len * .46, () => snd.play('whoosh')); }
     cam(C); if (v < Math.max(W, H) / 150) { street.paint(g, 'now', T, { look: 0, id: 0 }); clockFace(new Ink(g), CLOCK.x, CLOCK.y, CLOCK.r, S.hours); }
     if (v > V.v * 1.6) { g.globalAlpha = ramp(v / V.v, 1.6, 1.2); near.paint(g, 'now', 0); g.globalAlpha = 1; }
-    if (v < Math.max(W, H) / 150) { out.trees(g, 'now'); out.air(g, 'now'); }
+    if (v < Math.max(W, H) / 150) { out.trees(g, 'now'); out.air(g, 'now'); decorate(g, 'street', hung(), T, street.scale); }
     // The room comes to rest at exactly the size it will stay, just before you're inside.
     const { cx: rx, floor } = ROOMS[k], x = clamp(e / clamp(Math.log(H / o.h / V.v) / Math.log(end / V.v), .3, 1)), z = 1 - (1 - x) ** 2, y0 = sy + o.h / 2 * V.v, rv = R.v * (V.v * o.h / 306 / R.v) ** (1 - z), rc = { v: rv, x: lerp(C.x + cx * v, R.x + rx * R.v, z) - rx * rv, y: lerp(y0, H, z) - (floor + 26) * rv };
     const spill = sash * (1 - ramp(u, .72, .2)); if (spill > .02) { const r = o.w * v * (1 + sash * .5); flat(); g.globalAlpha = spill * .5; const p = GLOW.warm ??= stamp(256, 256, c => { const q = c.createRadialGradient(128, 128, 20, 128, 128, 128); q.addColorStop(0, '#ffb35c'); q.addColorStop(.45, '#ffc98a88'); q.addColorStop(1, '#ffe2bf00'); c.fillStyle = q; c.fillRect(0, 0, 256, 256); }); g.drawImage(p, C.x + cx * v - r * 1.25, C.y + cy * v - r * 1.5, r * 2.5, r * 3); g.globalAlpha = 1; }
@@ -296,7 +320,8 @@ const smooth = t => { t = clamp(t); return t * t * t * (t * (t * 6 - 15) + 10); 
 const title2 = a => { if (a > 0) { g.globalAlpha = a; title(); g.globalAlpha = 1; } };
 
 function roomPhase(dt) {
-  follow(dt); const k = room.k, R = roomCam(k), living = k === 'living', [ux, uy] = toScreen(R, UNCLE.x, UNCLE.y), [x, y] = toWorld(R, light.x, light.y), [tx, ty] = toWorld(R, light.tx, light.ty);
+  follow(dt); const k = room.k, R = roomCam(k), living = k === 'living'; if (dress.on) { cam(R); room.scene.paint(g, 'now', T, { hours: S.hours, look: 0, id: 'dress' }); if (preview(k)) decorate(g, k, hung(k), calm ? 0 : T, 2.4); spin(R); light.r = 0; return snd.mix({ now: .6, dream: .7, fire: living ? .9 : 0, key: S.era === 'next' ? 2 : 0 }); }
+  const [ux, uy] = toScreen(R, UNCLE.x, UNCLE.y), [x, y] = toWorld(R, light.x, light.y), [tx, ty] = toWorld(R, light.tx, light.ty);
   const over = living && Math.hypot(x - UNCLE.x, (y - UNCLE.y) * 1.3) < (S.lookAt > 0 ? 125 : 78) && Math.hypot(tx - UNCLE.x, ty - UNCLE.y) < 135, charge = over && S.lookAt < 0 ? clamp((light.still - .3) / LIGHT.holdStill) : 0;
   if (charge >= 1) { S.lookAt = T; S.said = new Set(); } if (!over) S.lookAt = -1;
   const s = S.lookAt > 0 ? T - S.lookAt : -1, cyc = s < 0 ? -1 : s % 9; S.look = lerp(S.look, s >= 0 ? 1 : 0, 1 - .94 ** (dt * 60));
@@ -349,10 +374,11 @@ function midnight(dt) {
 // [when, across, up, size]. A handful, with room to breathe between them.
 const SHOW = [[.1, .17, .34, 95], [1.5, .84, .24, 125], [2.7, .3, .17, 80], [3.4, .5, .15, 190]];
 // The same street, white on black.
-function night(glow) { wash(COLOR.paper); tonight(); flat(); g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = clamp(1 - glow); wash(COLOR.ink); g.globalAlpha = 1; g.save(); cam(V); g.beginPath(); for (const [x, y, w, h] of NEXTDOOR) g.rect(x, y, w, h); g.clip(); g.globalAlpha = Math.min(1, glow * 1.2); const q = Math.round(lookX(500) * 4) / 4; street.paint(g, 'now', calm ? 0 : T, { look: q, id: q }); g.restore(); g.globalAlpha = 1; }
+function night(glow) { wash(COLOR.paper); tonight(); flat(); if (gift.now.dress) { g.globalCompositeOperation = 'saturation'; g.fillStyle = '#888'; g.fillRect(0, 0, W, H); } g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = clamp(1 - glow); wash(COLOR.ink); g.globalAlpha = 1; g.save(); cam(V); g.beginPath(); for (const [x, y, w, h] of NEXTDOOR) g.rect(x, y, w, h); g.clip(); g.globalAlpha = Math.min(1, glow * 1.2); const q = Math.round(lookX(500) * 4) / 4; street.paint(g, 'now', calm ? 0 : T, { look: q, id: q }); g.restore(); g.globalAlpha = 1; if (hung()) { cam(V); shine(g, 'street', hung(), calm ? 0 : T, .9); } }
 
 // The sparkler, always last, always on top.
 function hand(dt) {
+  if (dress.on) { mouse.pts = []; flat(); embers.draw(g, S.phase !== 'room'); return dress.cursor(g, light.tx, light.ty, S.phase === 'room' ? roomCam(room.k).v : V.v); }
   const p = S.phase, night = p === 'midnight' && T - S.at > M.black && T - S.at < M.dawn + .9, mode = p === 'room' || (p === 'fly' && (T - S.at) / FLY[S.dir > 0 ? 'in' : 'out'] > (S.dir > 0 ? .62 : 2)) || (p === 'fly' && S.dir < 0 && (T - S.at) / FLY.out < .38) ? 'room' : night ? 'night' : 'paper', x = light.tx, y = light.ty; flat(); g.globalAlpha = 1;
   const L = mode === 'night' ? .5 : .32, last = mouse.pts.at(-1), show = mouse.on && !mouse.ui; if (S.lit && show && !calm) { if (!last || Math.hypot(last.x - x, last.y - y) > 1.5) { mouse.pts.push({ x, y, t: T, cut: !last || T - last.t > .3 }); if (last && mode === 'paper' && Math.random() < .3) embers.add(x, y, 1, 90, COLOR[S.era]); } } mouse.pts = mouse.pts.filter(q => T - q.t < L); if (mode !== 'paper') trail(g, mouse.pts, T, L, COLOR[S.era === 'next' || night ? 'next' : 'then']);
   embers.draw(g, mode === 'paper'); if (!show || (night && !S.lit)) return; S.hot = lerp(S.hot || 0, S.hover || grab || (p === 'street' && out.hit(...toWorld(V, x, y)) !== null) ? 1 : 0, .15);
@@ -367,16 +393,17 @@ function loop(ms) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.lineCap = g.lineJoin = 'round'; g.fillStyle = COLOR.paper; g.fillRect(0, 0, cv.width, cv.height);
   if (S.phase !== 'midnight') document.body.classList.remove('black');
   const span = [-V.x / V.v, (W - V.x) / V.v]; out.step(dt, span, S.phase !== 'midnight'); if (sky.busy || S.phase === 'midnight') sky.step(dt); embers.step(dt);
-  PHASES[S.phase](dt); hand(dt); if (!held) requestAnimationFrame(loop);
+  if (dress.on || dress.lift) { const a = dress.lift; if (dress.tick(dt) !== a) { layout(dress.lift); place(); } }
+  PHASES[S.phase](dt); pour(); hand(dt); if (!held) requestAnimationFrame(loop);
 }
 addEventListener('keydown', () => S.kb = true); addEventListener('pointerdown', () => S.kb = false);
 
-document.fonts?.load(`700 60px ${FONT}`); resize(); addEventListener('resize', resize); [light.x, light.y] = [light.tx, light.ty] = toScreen(V, 412, 450); go('party'); arrive(); for (const e of ['hashchange', 'popstate']) addEventListener(e, () => location.reload());
+document.fonts?.load(`700 60px ${FONT}`); dye(); resize(); addEventListener('resize', resize); [light.x, light.y] = [light.tx, light.ty] = toScreen(V, 412, 450); go('party'); arrive(); for (const e of ['hashchange', 'popstate']) addEventListener(e, () => location.reload());
 // Jump links for reviewing: ?at=street, ?at=living (or any room), ?at=midnight, ?at=next
 const at = new URLSearchParams(location.search).get('at');
 if (at === 'next') { S.turned = true; S.era = 'next'; S.hours = 9.7; } if (at) S.lit = true; if (at === 'street' || at === 'next') go('street'); if (at === 'midnight') go('midnight'); if (ROOMS[at]) { go('street'); enter(at); }
 addEventListener('pointerdown', () => { if (S.phase === 'room' && !snd.disc) S.tried = null; }, true); // if the browser held the song back, any click lets it start
-window.leftovers = { snd, cast: () => room?.scene.cast.who?.[S.era], roomK: () => room?.k, S, out, sky, mouse, light, now: () => T, view: () => V, enter, leave, toScreen, roomCam, hold: () => held = true, step: (n = 1) => { while (n--) loop(last + 16.7); } };
+window.leftovers = { snd, dress, gift, cast: () => room?.scene.cast.who?.[S.era], roomK: () => room?.k, S, out, sky, mouse, light, now: () => T, view: () => V, enter, leave, toScreen, roomCam, hold: () => held = true, step: (n = 1) => { while (n--) loop(last + 16.7); } };
 requestAnimationFrame(loop);
 
 setTimeout(warm, 700);
