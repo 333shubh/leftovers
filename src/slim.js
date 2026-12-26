@@ -1,7 +1,13 @@
-// Everything somebody leaves travels inside the link, so before it goes it's made as small as it can be.
-// The full-size version stays on their own device.
+// Links are normally short (see house.js). If the cupboard can't be reached, everything travels inside the link instead,
+// so it's made as small as it can be first. The full-size version stays on their own device.
 const done = new Map(), once = (u, room, f) => { const k = room + u; if (!done.has(k)) done.set(k, f().catch(() => u).then(v => v && v.length < u.length ? v : u)); return done.get(k); };
 const load = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+
+// Browsers tuck a colour profile into every picture, half as big as the picture itself. These don't need one.
+function bare(u) {
+  if (!u.startsWith('data:image/webp')) return u; const b = Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0)), v = new DataView(b.buffer), four = i => String.fromCharCode(...b.slice(i, i + 4)); if (four(12) !== 'VP8X' || b[20] & 0x12) return u;
+  for (let i = 12; i + 8 <= b.length; i += 8 + v.getUint32(i + 4, true) + (b[i + 4] & 1)) if (four(i) === 'VP8 ') { const n = 8 + v.getUint32(i + 4, true) + (b[i + 4] & 1), o = new Uint8Array(12 + n); o.set(b.slice(0, 12)); new DataView(o.buffer).setUint32(4, 4 + n, true); o.set(b.slice(i, i + n), 12); return 'data:image/webp;base64,' + btoa(String.fromCharCode(...o)); } return u;
+}
 
 // ---------- photos ----------
 // Three photos share this many characters, so one photo on its own can stay nearly perfect.
@@ -11,7 +17,7 @@ const photo = (u, room) => u.length <= room * 1.15 ? u : once(u, room, async () 
   const im = await load(u), W = 128, H = 160, make = (src, w, h) => { const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); return c; }, look = c => c.getContext('2d').getImageData(0, 0, W, H).data;
   const want = look(make(im, W, H)), type = document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg'; let best, least = Infinity, tiny;
   for (const w of SIZES) {
-    const c = make(im, w, w * 1.25 | 0); let a = 0, b = .9, fit = null; for (let i = 0; i < 6; i++) { const q = (a + b) / 2, v = c.toDataURL(type, q); if (v.length <= room) { fit = v; a = q; } else { b = q; tiny = v; } } if (!fit) continue;
+    const c = make(im, w, w * 1.25 | 0); let a = 0, b = .9, fit = null; for (let i = 0; i < 6; i++) { const q = (a + b) / 2, v = bare(c.toDataURL(type, q)); if (v.length <= room) { fit = v; a = q; } else { b = q; tiny = v; } } if (!fit) continue;
     const got = look(make(await load(fit), W, H)); let off = 0; for (let i = 0; i < got.length; i += 4) off += (got[i] - want[i]) ** 2 * .3 + (got[i + 1] - want[i + 1]) ** 2 * .59 + (got[i + 2] - want[i + 2]) ** 2 * .11; if (off < least) { least = off; best = fit; }
   } return best || tiny;
 });

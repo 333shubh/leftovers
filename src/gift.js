@@ -1,5 +1,5 @@
 // What someone leaves behind for someone else. One thing in every room.
-// It all travels inside the link itself, after the #, so nothing is stored on a server.
+// It's bundled up here, locked in house.js, and only the link can open it.
 import { Ink } from './ink.js';
 import { COLOR } from './tokens.js';
 import { ROOMS } from './rooms.js';
@@ -21,7 +21,7 @@ export function tidy(o = {}) {
   const g = blank(); g.to = text(o.to, LIMIT.name).trim(); g.from = text(o.from, LIMIT.name).trim(); for (const k of ['note', 'secret', 'letter']) g[k] = text(o[k], LIMIT[k]).trim();
   g.keep = [0, 1, 2].map(i => tidyKeep(o.keep?.[i], i)); g.hat = tidyHat(o.hat); let n = 0;
   g.mirror = (Array.isArray(o.mirror) ? o.mirror : []).slice(0, 60).map(s => (Array.isArray(s) ? s : []).slice(0, 400).map(v => Math.min(100, Math.max(0, Math.round(+v) || 0)))).filter(s => s.length > 1 && (n += s.length) < 1600);
-  g.photos = [0, 1, 2].map(i => /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]{20,12000}$/.test(o.photos?.[i] || '') ? o.photos[i] : null);
+  g.photos = [0, 1, 2].map(i => /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]{20,40000}$/.test(o.photos?.[i] || '') ? o.photos[i] : null);
   g.voice = /^data:audio\/(webm|ogg|mp4);base64,[A-Za-z0-9+/=]{40,80000}$/.test(o.voice || '') ? o.voice : null;
   if (o.who && typeof o.who === 'object') { g.who = {}; for (const k of ALL) if (typeof o.who[k] === 'string') g.who[k] = text(o.who[k], LIMIT.name).trim(); } return g;
 }
@@ -32,20 +32,22 @@ const b64 = b => { let s = ''; for (const c of b) s += String.fromCharCode(c); r
 export const bytesOf = u => un64(u.split(',')[1]);
 const soundType = b => b[0] === 0x4f && b[1] === 0x67 ? 'ogg' : b[4] === 0x66 && b[5] === 0x74 ? 'mp4' : 'webm';
 // Words first, then three photos and a voice, then the same again for whoever was here before.
-export async function pack(g, under) {
+export async function bundle(g, under) {
   const bare = ({ photos, voice, ...rest }) => Object.fromEntries(Object.entries(rest).filter(([k, v]) => k === 'who' || (Array.isArray(v) ? v.some(Boolean) : v))), media = g => [...g.photos, g.voice], head = await pipe(new TextEncoder().encode(JSON.stringify({ ...bare(g), under: under ? bare(under) : undefined })), new CompressionStream('deflate-raw')), out = [];
-  for (const p of [head, ...[g, ...(under ? [under] : [])].flatMap(media).map(p => p ? bytesOf(p) : new Uint8Array())]) { out.push(p.length >> 8, p.length & 255); for (const c of p) out.push(c); } return b64(Uint8Array.from(out)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  for (const p of [head, ...[g, ...(under ? [under] : [])].flatMap(media).map(p => p ? bytesOf(p) : new Uint8Array())]) { out.push(p.length >> 8, p.length & 255); for (const c of p) out.push(c); } return Uint8Array.from(out);
 }
-export async function unpack(code) {
-  if (code.length > 260000) throw Error('too long'); const b = un64(code.replace(/-/g, '+').replace(/_/g, '/')), parts = []; for (let i = 0; i + 1 < b.length && parts.length < 9;) { const n = b[i] << 8 | b[i + 1]; if (i + 2 + n > b.length) throw Error('cut short'); parts.push(b.slice(i + 2, i + 2 + n)); i += 2 + n; }
+export const pack = async (g, under) => b64(await bundle(g, under)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const unpack = async code => { if (code.length > 260000) throw Error('too long'); return unbundle(un64(code.replace(/-/g, '+').replace(/_/g, '/'))); };
+export async function unbundle(b) {
+  const parts = []; for (let i = 0; i + 1 < b.length && parts.length < 9;) { const n = b[i] << 8 | b[i + 1]; if (i + 2 + n > b.length) throw Error('cut short'); parts.push(b.slice(i + 2, i + 2 + n)); i += 2 + n; }
   if (parts.length < 5) throw Error('cut short'); const o = JSON.parse(new TextDecoder().decode((await pipe(parts[0], new DecompressionStream('deflate-raw'))).slice(0, 60000)));
   const open = (o, i) => tidy({ ...o, photos: parts.slice(i, i + 3).map(p => p.length ? `data:image/${p[0] === 0xff ? 'jpeg' : 'webp'};base64,${b64(p)}` : null), voice: parts[i + 3]?.length ? `data:audio/${soundType(parts[i + 3])};base64,${b64(parts[i + 3])}` : null });
   return { top: open(o, 1), under: o.under && typeof o.under === 'object' && parts.length > 5 ? open(o.under, 5) : null };
 }
-// Small enough to travel in a link, big enough to know the face.
+// Small enough to send, sharp enough to look closely at.
 export async function shrink(file) {
-  const img = await createImageBitmap(file), c = document.createElement('canvas'); c.width = 128; c.height = 160; const k = Math.max(128 / img.width, 160 / img.height), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 160); x.imageSmoothingQuality = 'high'; x.drawImage(img, 64 - img.width * k / 2, (160 - img.height * k) * .4, img.width * k, img.height * k);
-  let type = 'image/webp'; if (!c.toDataURL(type).startsWith('data:image/webp')) type = 'image/jpeg'; for (let q = .8; ; q -= .08) { const u = c.toDataURL(type, q); if (u.length < 3800 || q < .12) return u; }
+  const W = 256, H = 320, img = await createImageBitmap(file), c = document.createElement('canvas'); c.width = W; c.height = H; const k = Math.max(W / img.width, H / img.height), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.imageSmoothingQuality = 'high'; x.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) * .4, img.width * k, img.height * k);
+  let type = 'image/webp'; if (!c.toDataURL(type).startsWith('data:image/webp')) type = 'image/jpeg'; for (let q = .82; ; q -= .08) { const u = c.toDataURL(type, q); if (u.length < 26000 || q < .12) return u; }
 }
 
 // ---------- in the rooms ----------

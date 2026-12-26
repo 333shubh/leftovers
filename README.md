@@ -9,10 +9,12 @@ A house in the quiet days between Christmas and New Year. Live at https://leftov
 - `render/` builds the rooms out of maths and path traces them into `rooms/`.
 - `src/acts.js` is the small thing to put right in each room, and what it changes next year.
 - `src/covers.js` finds books, films and songs as you type (Open Library, Apple, Wikipedia, Spotify). Only ids are kept.
-- `src/gift.js` and `src/cards.js` are the things you leave for someone, and what they leave back. They travel inside the link, after the `#`, so nothing is stored on a server.
-- `src/slim.js` shrinks photos, drawings and voices when a link is copied, so the link stays as short as it can.
+- `src/gift.js` and `src/cards.js` are the things you leave for someone, and what they leave back.
+- `src/house.js` makes the short link. The house is locked on your device with a new key, the locked copy is saved for 400 days, and the key stays in the link after the `#`, where no server ever sees it.
+- `_worker.js` is the cupboard those locked copies sit in. It's the only thing that runs on a server.
+- `src/slim.js` is the backup: if a copy can't be saved, everything is squeezed into one long link instead.
 - `src/tokens.js` holds every colour, size and timing. The site and the design system both read it.
 
 To jump around while reviewing: `/?at=street`, `/?at=living` (or any room), `/?at=midnight`, `/?at=next`.
 
-To put it online, upload `leftovers-site.zip` (just index.html, system.html, `src/` and `rooms/`) to Cloudflare Pages. Make a fresh zip after any change.
+To put it online, upload `leftovers-site.zip` to Cloudflare Pages (index.html, system.html, `_worker.js`, `_routes.json`, `src/` and `rooms/`). Make a fresh zip after any change. Short links need a KV namespace bound to the project under the name `HOUSES`.
