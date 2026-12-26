@@ -20,7 +20,7 @@ const S = {
     F.throwOver(m, (u, v) => { const x = -119 + u * 40 - 6 + noise(v * 4, u * 3, 1) * 3, s = v * 150; const f = sin(u * 16) * 1.1 + noise(u * 7, v * 9, 2) * 1.4; if (s < 62) return [x - 4, 104.5 + f * .4 - max(0, 0), -78 + s * 1.62]; const q = s - 62; return [x - 4 + noise(u * 3, q * .05, 7) * 2, 104 - q * .92 + (q < 5 ? 2 : 0), 24.5 + f + min(q, 5) * .3]; }, '#d9c39a');
     F.wingchair(m, 214, -28, -16); F.fireplace(m, 312); F.lampStand(m, -100, -112, 178, 24, 'lamp', 1);
     // the mantel
-    F.garland(m, [[238, 138, -84, 7], [312, 138, -82, 7], [384, 138, -84]], 4, 9); for (const [x, h] of [[262, 16], [274, 11], [350, 14]]) { m.use(T.brass, BRASS).cyl(x, 136, -108, 3.4, 138, 18); F.candle(m, x, 138, -108, h, 1.7); } F.picture(m, 288, 137, 334, 190, -127, { seed: 7 });
+    F.garland(m, [[238, 138, -84, 7], [312, 138, -82, 7], [384, 138, -84]], 4, 9); for (const [x, h] of [[262, 16], [274, 11], [350, 14]]) { m.use(T.brass, BRASS).cyl(x, 136, -92, 3.4, 138, 18); F.candle(m, x, 138, -92, h, 1.7); } F.picture(m, 288, 137, 334, 190, -101.5, { seed: 7 }); // the chimney comes forward to -102
     F.stocking(m, 262, 122, -72, '#8f2a18'); F.stocking(m, 288, 122, -72, '#c9b48a', '#8f2a18'); F.stocking(m, 336, 122, -72, '#46553a');
     F.picture(m, 116, 196, 160, 250, -140, { seed: 3, tint: '#8b9ca0' }); F.picture(m, 170, 178, 200, 214, -140, { seed: 9, tint: '#c49a66' });
     F.rug(m, -205, 205, -30, 108);
