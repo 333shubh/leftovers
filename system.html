@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leftovers design system</title>
+  <meta name="description" content="How Leftovers is drawn, lit, timed and written.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='11' fill='%23ff9478' stroke='black' stroke-width='4'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+  <link rel="stylesheet" href="src/style.css">
+  <style>
+    html { scroll-behavior: smooth; scroll-padding-top: 32px; }
+    a { color: inherit; } :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .page { display: grid; grid-template-columns: 208px minmax(0, 1fr); padding: 0 40px 96px; gap: 40px; }
+    nav { position: sticky; top: 0; align-self: start; padding-top: 40px; display: flex; flex-direction: column; gap: 2px; }
+    nav a { text-decoration: none; padding: 5px 0; } nav a:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; } nav a[aria-current] { font-weight: 700; }
+    nav a.home { font-weight: 700; margin-top: 20px; background: var(--ink); color: var(--paper); border-radius: 99px; padding: 9px 18px 10px; align-self: start; }
+    section { padding: 72px 0 0; } header { padding: 28px 0 0; }
+    h1 { font: 700 clamp(56px, 9vw, 132px)/1 var(--font); letter-spacing: -.035em; margin: 20px 0 28px; }
+    h2 { font: 700 clamp(30px, 3.4vw, 48px)/1.08 var(--font); letter-spacing: -.02em; text-wrap: balance; } h3 { font: 700 20px/1.3 var(--font); margin: 40px 0 12px; }
+    p { max-width: 62ch; text-wrap: pretty; } .lead { font-size: 21px; line-height: 1.45; margin-top: 14px; }
+    canvas { display: block; width: 100%; } .fig { margin-top: 28px; }
+    figcaption { margin-top: 10px; max-width: 60ch; } figure { margin: 0; }
+    .row { display: grid; gap: 20px; } .three { grid-template-columns: repeat(3, 1fr); } .two { grid-template-columns: repeat(2, 1fr); }
+    .colours { display: grid; grid-template-columns: 1.1fr 1.6fr 1.1fr 1.1fr; border: 2px solid var(--ink); margin-top: 28px; }
+    .colours div { min-height: 260px; padding: 18px 20px; display: flex; flex-direction: column; justify-content: end; } .colours div + div { border-left: 2px solid var(--ink); } .colours b { font-size: 24px; }
+    .mats { display: flex; margin-top: 14px; height: 84px; } .mats span { flex: 1; padding: 10px 12px; font-size: 15px; display: flex; align-items: end; }
+    table { border-collapse: collapse; width: 100%; margin-top: 20px; } td, th { text-align: left; padding: 11px 20px 11px 0; border-top: 1.5px solid var(--ink); vertical-align: top; font-weight: 500; } th { font-weight: 700; } td.no { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+    .time { margin-top: 18px; } .time > div { display: grid; grid-template-columns: 250px 1fr 64px; align-items: center; min-height: 34px; gap: 16px; } .bar { position: relative; height: 14px; border-bottom: 1.5px solid var(--ink); } .bar i { position: absolute; bottom: 0; height: 14px; border: 2px solid var(--ink); border-radius: 8px; min-width: 14px; } .time span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .sounds { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; } .btn { border: 2px solid var(--ink); border-radius: 99px; padding: 9px 18px 10px; font-weight: 700; background: var(--paper); text-decoration: none; display: inline-block; } .btn:hover { background: var(--then); } .btn:active { background: var(--ink); color: var(--paper); }
+    .rooms { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 28px; } .rooms button { position: relative; padding: 0; text-align: left; display: block; width: 100%; } .rooms img { display: block; width: 100%; aspect-ratio: 2.5; object-fit: cover; background: #2a1a10; } .rooms .lit { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity .35s; } .rooms button:hover .lit, .rooms button[aria-pressed="true"] .lit { opacity: 1; } .rooms span { display: block; padding-top: 8px; }
+    label { display: flex; gap: 16px; align-items: center; margin-top: 16px; max-width: 460px; } input[type=range] { flex: 1; accent-color: #000; height: 32px; }
+    @media (max-width: 900px) { .page { display: block; padding: 0 20px 64px; } nav { flex-direction: row; overflow-x: auto; gap: 20px; padding: 14px 0; background: var(--paper); z-index: 2; white-space: nowrap; align-items: center; } nav a.home { margin: 0; order: -1; } section { padding-top: 56px; } html { scroll-padding-top: 72px; } .three, .two, .rooms { grid-template-columns: 1fr; } .colours { grid-template-columns: 1fr 1fr; } .colours div { min-height: 150px; } .colours div:nth-child(3) { border-left: 0; } .colours div:nth-child(n+3) { border-top: 2px solid var(--ink); } .mats { flex-wrap: wrap; height: auto; } .mats span { flex: 1 0 30%; height: 72px; } .time > div { grid-template-columns: 1fr 48px; gap: 4px 12px; padding: 6px 0; } .time > div > span:first-child { grid-column: 1 / -1; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rooms .lit { transition: none; } }
+  </style>
+</head>
+<body>
+<div class="page">
+  <nav aria-label="Sections">
+    <a href="#idea">Idea</a><a href="#colour">Colour</a><a href="#line">Line</a><a href="#type">Type</a><a href="#people">People</a><a href="#street">Street</a><a href="#house">Windows</a><a href="#rooms">Rooms</a><a href="#light">Light</a><a href="#motion">Motion</a><a href="#sound">Sound</a><a href="#words">Words</a><a href="#everyone">For everyone</a>
+    <a class="home" href="/">Open the house</a>
+  </nav>
+  <main>
+    <header>
+      <h1>Leftovers</h1>
+      <p class="lead">Leftovers is a house in the quiet days between Christmas and New Year. This page is how it’s drawn, lit, timed and written. Every picture here is made live by the same code that runs the house.</p>
+    </header>
+
+    <section id="idea">
+      <h2>From “it’s over” to “it all comes back, a little different.”</h2>
+      <p class="lead">Your cursor is a lit sparkler. Hold it up in an empty room and you see the same spot full of people.</p>
+      <div class="row three fig">
+        <figure><canvas data-spec="now" data-box="440 690 300 180"></canvas><figcaption><b>Tonight.</b> Nobody here but the cat.</figcaption></figure>
+        <figure><canvas data-spec="then" data-box="440 690 300 180"></canvas><figcaption><b>Last night.</b> Uncle is asleep. They’re decorating him.</figcaption></figure>
+        <figure><canvas data-spec="next" data-box="440 690 300 180"></canvas><figcaption><b>Next year.</b> The kids are taller. There’s someone new.</figcaption></figure>
+      </div>
+      <h3>What’s real is rendered. What’s alive is drawn.</h3>
+      <p>Sofas, lamps and wallpaper stay when people leave, so they look solid. People, the cat and time itself are ink. That’s why the clock on the wall is a drawing too.</p>
+      <h3>You’re why it’s different</h3>
+      <p>Every room has one small thing out of place tonight. Put it right and next year answers: a lost mitten finds its pair, a duck has ducklings.</p>
+      <h3>Then make it for someone</h3>
+      <p>There are eight things you can leave behind: photos, a paper hat, a note, your voice on the answering machine, a sealed letter, a drawing, a secret, and a book, a film and a song. The covers hang in the spare room and the record really plays. It all travels inside the link, so nothing is stored anywhere. Whoever gets it can leave something back in the same house.</p>
+      <p>Buttons are words with a line under them, sat next to the thing they’re about. Forms have no box. The room goes quiet behind the writing.</p>
+      <h3>Rules for directing it</h3>
+      <p>Three laughs for every ache. Never explain a feeling. People act, they never speak: no captions, no bubbles. Every room is a short loop, and everyone reacts when your light rests on them. If something hurts, like the empty armchair, leave it without a caption.</p>
+    </section>
+
+    <section id="colour">
+      <h2>Colour tells you when you are</h2>
+      <p class="lead">Outside there are only four colours. Yellow and coral never decorate anything. If you see one, you’re looking at another time.</p>
+      <div class="colours">
+        <div style="background:var(--ink);color:var(--paper)"><b>Ink</b>#000000<br>Every line, and anyone in dark clothes</div>
+        <div><b>Paper</b>#FFFFFF<br>The street, the snow, and people’s faces</div>
+        <div style="background:var(--then)"><b>Last night</b>#FFD23F<br>Black text on it: <span data-contrast="then"></span></div>
+        <div style="background:var(--next)"><b>Next year</b>#FF9478<br>Black text on it: <span data-contrast="next"></span></div>
+      </div>
+      <h3>Inside the house</h3>
+      <p>Rooms get real materials, all chosen to look good under warm light. The only cool colour is the moon in the window.</p>
+      <div class="mats" id="mats"></div>
+    </section>
+
+    <section id="line">
+      <h2>One pen, slightly unsure of itself</h2>
+      <p class="lead">Lines wobble, overshoot and leave gaps at corners. Anything alive is redrawn eight times a second, so it breathes even when it stands still.</p>
+      <canvas class="fig" data-spec="line" data-box="0 0 1180 250"></canvas>
+    </section>
+
+    <section id="type">
+      <h2>One typeface, kept quiet</h2>
+      <p class="lead">The drawing does the talking, so the words stay small and plain.</p>
+      <table>
+        <tr><th scope="row">The title</th><td style="font:700 56px/1.05 var(--font);letter-spacing:-.025em">Leftovers</td></tr>
+        <tr><th scope="row">Beside the house</th><td>It’s all over. <span style="opacity:.55">It all comes back, a little different.</span><br>The line that’s true right now is black. They swap at midnight.</td></tr>
+        <tr><th scope="row">Headings</th><td style="font:700 32px/1.1 var(--font);letter-spacing:-.02em">Familjen Grotesk Bold</td></tr>
+        <tr><th scope="row">Everything else</th><td>Familjen Grotesk Medium, 17 px on 1.5. Sentence case, always.</td></tr>
+      </table>
+    </section>
+
+    <section id="people">
+      <h2>A family you half recognise</h2>
+      <p class="lead">Long heads, one line for the nose, tiny mouths. Clothes are solid ink, plain paper or a single pattern. Nobody has a name on screen.</p>
+      <canvas class="fig" data-spec="cast" data-box="0 0 1180 230"></canvas>
+      <h3>Hair does most of the casting</h3>
+      <canvas data-spec="hair" data-box="0 0 1180 110"></canvas>
+      <h3>Faces stay small</h3>
+      <canvas data-spec="faces" data-box="0 0 1180 110"></canvas>
+      <h3>The cat got here before you</h3>
+      <canvas data-spec="cat" data-box="0 0 1180 130"></canvas>
+      <p style="margin-top:12px">It’s in every room you open, however fast you get there. Its eyes follow the light.</p>
+    </section>
+
+    <section id="street">
+      <h2>The street has its own evening</h2>
+      <p class="lead">Nothing outside stands still. Trees lean with the wind and drop their snow, the chimney smokes, a bird changes roof, and someone is always on their way past.</p>
+      <canvas class="fig" data-spec="passing" data-box="0 0 1180 190"></canvas>
+      <h3>One wind for everything</h3>
+      <p>Trees, smoke and snow all read the same gust, so they lean together. Click a tree to shake it, or the bird to send it off.</p>
+      <h3>Snow never stops</h3>
+      <p>It falls in front of the whole page and doesn’t restart when you move. Small rings, spread evenly, drifting slowly.</p>
+    </section>
+
+    <section id="house">
+      <h2>A window is a door</h2>
+      <p class="lead">Curtains mean you can go in. They part a little when you point at them. Click, and the camera leans in, the window opens, the curtains go, and you’re inside.</p>
+      <canvas class="fig" data-spec="window" data-box="350 108 304 270" style="max-width:900px"></canvas>
+      <label>Open <input type="range" id="part" min="0" max="1" step=".005" value=".45" aria-label="Open the windows"></label>
+    </section>
+
+    <section id="rooms">
+      <h2>Eight real rooms, made only of code</h2>
+      <p class="lead">No photos, no 3D downloads, no AI pictures. Each object is a few soft boxes, turned shapes and sheets of cloth. A small path tracer, also written for this, follows light around the room 360 times for every pixel.</p>
+      <div class="rooms" id="roomlist"></div>
+      <p style="margin-top:20px">Each room is lit twice: low for tonight, bright for company. Point at one to turn the lights up.</p>
+      <h3>Lighting recipe</h3>
+      <p>Fire, tree lights and lamps do the work you can see. Two big soft lamps behind you do the work you can’t, like on a film set. Moonlight gets only the window, so indoors always feels like the better place to be.</p>
+    </section>
+
+    <section id="light">
+      <h2>A sparkler is the only tool you have</h2>
+      <p class="lead">The party’s last light jumps into your hand and sets it off. Move it to look. Hold it still to look properly: the first look is the joke, the second is the love.</p>
+      <canvas class="fig" id="try" data-spec="try" data-box="172 574 780 312" style="cursor:none;touch-action:pan-y"></canvas>
+      <p style="margin-top:12px">Try it here. In the house, hold still on the sofa.</p>
+      <table>
+        <tr><th scope="row">On the street</th><td><span data-t="LIGHT.street"></span> units wide from the middle. Flat colour, like the drawing.</td></tr>
+        <tr><th scope="row">In a room</th><td><span data-t="LIGHT.room"></span> units, with a glow that spills onto the furniture.</td></tr>
+        <tr><th scope="row">Leaning in</th><td><span data-t="LIGHT.lean"></span> units, after <span data-t="LIGHT.holdStill"></span> second of holding still.</td></tr>
+        <tr><th scope="row">Weight</th><td>The tip is exactly where you point. The light trails slightly, so it feels carried.</td></tr>
+        <tr><th scope="row">Something to open</th><td>It crackles harder over anything you can click.</td></tr>
+      </table>
+    </section>
+
+    <section id="motion">
+      <h2>Loud, then quiet, then something small</h2>
+      <p class="lead">Each scene has one big move. Then it gets out of the way.</p>
+      <h3>Goodbye</h3><div class="time" id="t1"></div>
+      <h3>Going in</h3><div class="time" id="t2"></div>
+      <h3>The second look</h3><div class="time" id="t3"></div>
+      <h3>Midnight</h3><div class="time" id="t4"></div>
+    </section>
+
+    <section id="sound">
+      <h2>Silence is part of the soundtrack</h2>
+      <p class="lead">Two old carols, What Child Is This and Silent Night, played live by the browser. The empty house gets celesta and harp. When your light finds people, a small jazz trio joins in, in time.</p>
+      <div class="sounds" id="music"></div>
+      <h3>Everything else</h3>
+      <div class="sounds" id="sounds" style="margin-top:0"></div>
+    </section>
+
+    <section id="words">
+      <h2>Say less than you feel</h2>
+      <table>
+        <tr><th scope="col">We write</th><th scope="col">We don’t write</th></tr>
+        <tr><td>Everyone’s gone. Open a window.</td><td class="no">Explore the magical memories of Christmas past!</td></tr>
+        <tr><td>It’s loud in there. Knock.</td><td class="no">Click here to begin your journey</td></tr>
+        <tr><td>Next year. Open a window, or turn the clock back.</td><td class="no">You have unlocked the future</td></tr>
+        <tr><td>(nothing, for the armchair)</td><td class="no">In loving memory</td></tr>
+      </table>
+    </section>
+
+    <section id="everyone">
+      <h2>For everyone</h2>
+      <table>
+        <tr><th scope="row">Keyboard</th><td>Every window, the door, the clock, the sofa and the paper hat are real buttons. Tab to them, Enter to use them, Esc to go back outside, M to mute.</td></tr>
+        <tr><th scope="row">Screen readers</th><td>Each scene is announced in a short sentence, with the joke included.</td></tr>
+        <tr><th scope="row">Less motion</th><td>With reduced motion on, flying through a window becomes a fade, the snow holds still and nothing shakes.</td></tr>
+        <tr><th scope="row">Colour</th><td>Yellow and coral differ in the story too: taller kids, a new baby, hats on the chair. You never need to tell the colours apart.</td></tr>
+        <tr><th scope="row">Touch</th><td>The light sits just above your finger, so your hand doesn’t cover what you found.</td></tr>
+      </table>
+    </section>
+  </main>
+</div>
+<script type="module" src="src/system.js"></script>
+</body>
+</html>
